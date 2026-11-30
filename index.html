@@ -6,7 +6,8 @@
   <meta name="theme-color" content="#ffffff" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Tutor de Inglés IA</title>
+  <title>Traductor Móvil</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     :root {
       --bg: #f5f7fa;
@@ -14,16 +15,11 @@
       --border: #e2e8f0;
       --text: #0f172a;
       --muted: #64748b;
-      --primary: #0f62fe;
-      --primary-soft: #eff6ff;
-      --teal: #0d9488;
+      --accent-a: #0f62fe;
+      --accent-b: #0d9488;
       --danger: #dc2626;
       --ok-bg: #ecfdf5;
       --ok-text: #065f46;
-      --warn-bg: #fffbeb;
-      --warn-text: #92400e;
-      --err-bg: #fef2f2;
-      --err-text: #991b1b;
       --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     }
 
@@ -42,12 +38,11 @@
       display: flex;
       flex-direction: column;
       height: 100dvh;
-      max-width: 620px;
+      max-width: 600px;
       margin: 0 auto;
       background: var(--bg);
     }
 
-    /* Header */
     header {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
@@ -55,41 +50,62 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
+      gap: 8px;
       flex-shrink: 0;
     }
-    .brand { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .brand h1 { font-size: 0.96rem; font-weight: 700; letter-spacing: -0.01em; }
+
+    .title-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .title-group h1 { font-size: 0.98rem; font-weight: 700; letter-spacing: -0.01em; }
     .pill {
       font-size: 0.7rem;
       font-weight: 700;
       padding: 3px 8px;
       border-radius: 999px;
-      background: var(--primary-soft);
-      color: var(--primary);
-      cursor: pointer;
+      background: #eff6ff;
+      color: var(--accent-a);
     }
-    .pill.engine { background: #f1f5f9; color: var(--text); }
-    .pill.score { background: var(--ok-bg); color: var(--ok-text); cursor: default; }
+    .pill.ok { background: var(--ok-bg); color: var(--ok-text); }
 
-    .header-actions { display: flex; align-items: center; gap: 6px; }
     .icon-btn {
       background: var(--bg);
       border: 1px solid var(--border);
       color: var(--text);
-      height: 34px;
-      min-width: 34px;
-      padding: 0 9px;
-      border-radius: 8px;
-      font-size: 0.8rem;
-      font-weight: 700;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
+      width: 35px;
+      height: 35px;
+      border-radius: 9px;
+      font-size: 1rem;
+      display: grid;
+      place-items: center;
       cursor: pointer;
     }
 
-    /* Settings Drawer */
+    /* Pestañas de modo: Cara a cara vs A distancia */
+    .mode-tabs {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 14px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .mode-tab {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      padding: 8px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mode-tab.active {
+      background: var(--accent-a);
+      border-color: var(--accent-a);
+      color: #fff;
+    }
+
+    /* Panel de ajustes */
     .settings {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
@@ -98,14 +114,12 @@
       flex-direction: column;
       gap: 10px;
       flex-shrink: 0;
-      max-height: 62dvh;
-      overflow-y: auto;
     }
     .settings.open { display: flex; }
-    .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
     .field label {
       display: block;
-      font-size: 0.72rem;
+      font-size: 0.73rem;
       font-weight: 600;
       color: var(--muted);
       margin-bottom: 4px;
@@ -113,182 +127,127 @@
     .field select, .field input {
       width: 100%;
       padding: 8px 10px;
-      font-size: 0.85rem;
+      font-size: 0.88rem;
       border: 1px solid var(--border);
       border-radius: 8px;
       background: #fff;
       color: var(--text);
     }
-    .sub-box {
-      background: var(--bg);
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row .field, .row input { flex: 1; }
+    .btn-ghost {
+      padding: 8px 11px;
+      font-size: 0.8rem;
+      font-weight: 600;
       border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 10px;
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-solid {
+      padding: 8px 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent-b);
+      color: #fff;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-danger-sm {
+      padding: 8px 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      border: none;
+      border-radius: 8px;
+      background: #fee2e2;
+      color: var(--danger);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .dimmed { opacity: 0.45; }
+
+    /* Barra de sala remota */
+    .room-bar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
       display: flex;
       flex-direction: column;
       gap: 8px;
-    }
-    .settings-foot {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      padding-top: 2px;
-    }
-    .hint { font-size: 0.74rem; color: var(--muted); }
-
-    /* Mode Tabs */
-    .tabs {
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      padding: 8px 14px;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
       flex-shrink: 0;
     }
-    .tab-btn {
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--muted);
-      padding: 8px 6px;
-      border-radius: 8px;
-      font-size: 0.8rem;
+    .room-input {
+      padding: 8px 10px;
+      font-size: 0.9rem;
       font-weight: 700;
-      cursor: pointer;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--text);
+      min-width: 0;
     }
-    .tab-btn.active {
-      background: var(--primary);
-      border-color: var(--primary);
-      color: #fff;
+    .room-active-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .room-code-badge {
+      font-size: 0.84rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: var(--ok-text);
+      background: var(--ok-bg);
+      padding: 5px 10px;
+      border-radius: 8px;
     }
 
-    /* Main Workspace */
+    /* Conversación */
     main {
       flex: 1;
       overflow-y: auto;
-      padding: 12px 14px;
+      padding: 12px 14px 8px;
       display: flex;
       flex-direction: column;
       gap: 10px;
     }
 
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-    }
-    .card-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-    .tag {
-      font-size: 0.72rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
+    .empty-state {
+      margin: auto;
+      text-align: center;
       color: var(--muted);
+      font-size: 0.88rem;
+      max-width: 280px;
+      line-height: 1.5;
     }
-    .target-en {
-      font-size: 1.12rem;
-      font-weight: 700;
-      line-height: 1.38;
-      margin-bottom: 4px;
-    }
-    .target-es {
-      font-size: 0.84rem;
+
+    .sys-note {
+      align-self: center;
+      font-size: 0.74rem;
       color: var(--muted);
-      margin-bottom: 12px;
-    }
-    .card-actions { display: flex; flex-wrap: wrap; gap: 7px; }
-
-    .btn {
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      padding: 8px 11px;
-      border-radius: 8px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-    }
-    .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-    /* Evaluation Card */
-    .eval-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 8px;
-    }
-    .score-badge {
-      font-size: 0.8rem;
-      font-weight: 800;
-      padding: 3px 10px;
+      background: #e2e8f0;
+      padding: 4px 10px;
       border-radius: 999px;
-    }
-    .score-high { background: var(--ok-bg); color: var(--ok-text); }
-    .score-mid  { background: var(--warn-bg); color: var(--warn-text); }
-    .score-low  { background: var(--err-bg); color: var(--err-text); }
-
-    .eval-line { font-size: 0.87rem; margin-bottom: 6px; line-height: 1.42; }
-    .eval-line strong { color: var(--text); }
-    .eval-line span { color: var(--muted); }
-    .word-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-    .chip {
-      font-size: 0.77rem;
-      font-weight: 600;
-      padding: 3px 8px;
-      border-radius: 6px;
-      background: var(--err-bg);
-      color: var(--err-text);
-    }
-    .chip.ok { background: var(--ok-bg); color: var(--ok-text); }
-
-    /* Roleplay */
-    .scenario-strip {
-      display: flex;
-      gap: 6px;
-      overflow-x: auto;
-      padding-bottom: 2px;
-      flex-shrink: 0;
-    }
-    .scenario-strip::-webkit-scrollbar { display: none; }
-    .scen-btn {
-      white-space: nowrap;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--muted);
-      padding: 6px 11px;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .scen-btn.active {
-      background: var(--teal);
-      border-color: var(--teal);
-      color: #fff;
     }
 
     .bubble {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 11px 13px;
-      max-width: 92%;
+      padding: 10px 12px;
+      max-width: 90%;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     }
-    .bubble.tutor { align-self: flex-start; border-left: 3px solid var(--primary); }
-    .bubble.student { align-self: flex-end; border-right: 3px solid var(--teal); }
+    .bubble.side-a { align-self: flex-start; border-left: 3px solid var(--accent-a); }
+    .bubble.side-b { align-self: flex-end; border-right: 3px solid var(--accent-b); }
+
     .bubble-meta {
       display: flex;
       justify-content: space-between;
@@ -298,68 +257,105 @@
       color: var(--muted);
       margin-bottom: 4px;
     }
-    .bubble-text { font-size: 0.95rem; line-height: 1.4; }
-    .bubble-sub { font-size: 0.8rem; color: var(--muted); margin-top: 5px; }
-    .mini-feedback {
-      margin-top: 8px;
-      padding-top: 8px;
-      border-top: 1px solid var(--border);
-      font-size: 0.82rem;
-      line-height: 1.4;
+    .bubble-orig { font-size: 0.83rem; color: var(--muted); margin-bottom: 4px; }
+    .bubble-trans { font-size: 1.05rem; font-weight: 600; line-height: 1.35; }
+    .replay-btn {
+      background: none;
+      border: none;
+      font-size: 0.95rem;
+      cursor: pointer;
+      padding: 2px 4px;
+      color: var(--accent-a);
     }
 
-    /* Live Status Bar */
     .live-bar {
       padding: 5px 14px;
-      min-height: 26px;
       font-size: 0.8rem;
       color: var(--muted);
+      min-height: 26px;
       text-align: center;
       flex-shrink: 0;
     }
-    .live-bar.rec { color: var(--danger); font-weight: 700; }
+    .live-bar.active { color: var(--danger); font-weight: 600; }
 
-    /* Footer Controls */
+    /* Controles inferiores */
     footer {
       background: var(--surface);
       border-top: 1px solid var(--border);
       padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
       flex-shrink: 0;
     }
-    .input-row { display: flex; gap: 8px; }
-    .input-row input {
-      flex: 1;
-      padding: 10px 12px;
-      font-size: 0.92rem;
+
+    .lang-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 8px;
+      align-items: center;
+    }
+    .lang-row select, .single-lang select {
+      width: 100%;
+      padding: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .single-lang {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .single-lang span {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .text-row { display: flex; gap: 8px; }
+    .text-row input {
+      flex: 1;
+      padding: 9px 11px;
+      font-size: 0.9rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
       background: var(--bg);
       color: var(--text);
     }
 
-    .rec-btn {
-      width: 100%;
+    .mic-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .mic-btn {
       border: none;
       border-radius: 12px;
-      padding: 14px 12px;
-      background: var(--primary);
+      padding: 14px 10px;
       color: #fff;
-      font-size: 0.94rem;
+      font-size: 0.92rem;
       font-weight: 700;
       cursor: pointer;
       display: flex;
+      flex-direction: column;
       align-items: center;
-      justify-content: center;
-      gap: 8px;
+      gap: 3px;
+      width: 100%;
     }
-    .rec-btn.recording {
+    .mic-btn:active { transform: scale(0.98); }
+    .mic-btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .mic-btn small { font-size: 0.72rem; font-weight: 500; opacity: 0.9; }
+    .mic-a { background: var(--accent-a); }
+    .mic-b { background: var(--accent-b); }
+    .mic-btn.listening {
       background: var(--danger);
       animation: pulse 1.2s infinite;
     }
-    .rec-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     @keyframes pulse {
       0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45); }
       70% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
@@ -371,714 +367,626 @@
 </head>
 <body>
   <div class="app">
-    <!-- BARRA SUPERIOR -->
     <header>
-      <div class="brand">
-        <h1>Tutor Inglés</h1>
-        <span id="levelPill" class="pill" title="Cambiar nivel">A2</span>
-        <span id="enginePill" class="pill engine" title="Cambiar motor">Local</span>
-        <span id="avgPill" class="pill score hidden">0%</span>
+      <div class="title-group">
+        <h1>Traductor</h1>
+        <span id="enginePill" class="pill">MyMemory</span>
+        <span id="audioPill" class="pill">Altavoz</span>
+        <span id="connPill" class="pill ok hidden">En línea</span>
       </div>
-      <div class="header-actions">
-        <button id="btnSpeed" class="icon-btn" title="Velocidad de voz">1.0x</button>
-        <button id="btnSettings" class="icon-btn" aria-label="Ajustes">⚙</button>
-      </div>
+      <button id="btnSettings" class="icon-btn" aria-label="Ajustes">⚙</button>
     </header>
 
-    <!-- AJUSTES DESPLEGABLES -->
-    <section id="settingsPanel" class="settings">
-      <div class="settings-grid">
-        <div class="field">
-          <label for="engineSelect">Motor de evaluación</label>
-          <select id="engineSelect">
-            <option value="local">Local (Navegador / $0)</option>
-            <option value="groq">Groq (Gratis y rápido)</option>
-            <option value="gemini">Gemini (Audio nativo)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="levelSelect">Nivel CEFR</label>
-          <select id="levelSelect">
-            <option value="A1">A1 — Principiante</option>
-            <option value="A2" selected>A2 — Básico</option>
-            <option value="B1">B1 — Intermedio</option>
-            <option value="B2">B2 — Intermedio Alto</option>
-            <option value="C1">C1 — Avanzado</option>
-          </select>
-        </div>
-      </div>
+    <!-- Selector Cara a cara / A distancia -->
+    <nav class="mode-tabs">
+      <button id="tabLocal" class="mode-tab active" type="button">Cara a cara</button>
+      <button id="tabRemote" class="mode-tab" type="button">A distancia (Sala)</button>
+    </nav>
 
-      <div class="settings-grid">
+    <!-- Ajustes -->
+    <section id="settingsPanel" class="settings">
+      <div class="row">
         <div class="field">
-          <label for="audioMode">Salida de audio</label>
+          <label for="engineSelect">Motor de traducción</label>
+          <select id="engineSelect">
+            <option value="mymemory" selected>MyMemory (Rápido)</option>
+            <option value="gemini">Gemini 3.8 Flash (IA)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="audioMode">Audio</label>
           <select id="audioMode">
             <option value="speaker" selected>Altavoz (Anti-eco)</option>
             <option value="headphones">Audífonos</option>
             <option value="mute">Solo texto</option>
           </select>
         </div>
-        <div class="field">
-          <label for="ttsSelect">Voz del tutor</label>
-          <select id="ttsSelect">
-            <option value="browser" selected>Navegador (Gratis)</option>
-            <option value="elevenlabs">ElevenLabs (Realista/Clon)</option>
-          </select>
-        </div>
       </div>
 
-      <!-- Config Groq -->
-      <div id="boxGroq" class="sub-box hidden">
-        <div class="field">
-          <label for="groqKeyInput">Clave API de Groq (console.groq.com)</label>
-          <input type="password" id="groqKeyInput" placeholder="gsk_..." autocomplete="off" />
+      <div id="keyField" class="field dimmed">
+        <label for="apiKeyInput">Clave API de Google AI Studio (solo para Gemini)</label>
+        <div class="row">
+          <input type="password" id="apiKeyInput" placeholder="Pega tu clave AIza..." autocomplete="off" />
+          <button id="btnClear" class="btn-ghost" type="button">Limpiar chat</button>
         </div>
-        <div class="field">
-          <label for="groqModelInput">Modelo de texto Groq</label>
-          <input type="text" id="groqModelInput" value="llama-3.3-70b-versatile" />
-        </div>
-      </div>
-
-      <!-- Config Gemini -->
-      <div id="boxGemini" class="sub-box hidden">
-        <div class="field">
-          <label for="geminiKeyInput">Clave API de Google AI Studio</label>
-          <input type="password" id="geminiKeyInput" placeholder="AIza..." autocomplete="off" />
-        </div>
-        <div class="field">
-          <label for="geminiModelInput">Modelo Gemini</label>
-          <input type="text" id="geminiModelInput" value="gemini-3.8-flash" />
-        </div>
-      </div>
-
-      <!-- Config ElevenLabs -->
-      <div id="boxEleven" class="sub-box hidden">
-        <div class="field">
-          <label for="elKeyInput">Clave API de ElevenLabs</label>
-          <input type="password" id="elKeyInput" placeholder="sk_..." autocomplete="off" />
-        </div>
-        <div class="field">
-          <label for="elVoiceInput">Voice ID (ej. tu voz clonada o Sarah por defecto)</label>
-          <input type="text" id="elVoiceInput" value="EXAVITQu4vr4xnSDxMaL" />
-        </div>
-      </div>
-
-      <div class="settings-foot">
-        <span class="hint">Tus claves se guardan solo en este teléfono.</span>
-        <button id="btnReset" class="btn" type="button">Reiniciar sesión</button>
       </div>
     </section>
 
-    <!-- PESTAÑAS DE MODO -->
-    <nav class="tabs">
-      <button class="tab-btn active" data-mode="pronunciation">Pronunciación</button>
-      <button class="tab-btn" data-mode="dictation">Dictado</button>
-      <button class="tab-btn" data-mode="roleplay">Roleplay</button>
-    </nav>
+    <!-- Barra de sala (solo en modo A distancia) -->
+    <section id="roomBar" class="room-bar hidden">
+      <div id="roomJoinView" class="row">
+        <input id="roomCodeInput" class="room-input" type="text" maxlength="10" placeholder="CÓDIGO DE SALA" />
+        <button id="btnJoinRoom" class="btn-solid" type="button">Entrar</button>
+        <button id="btnCreateRoom" class="btn-ghost" type="button">Crear</button>
+      </div>
+      <div id="roomActiveView" class="room-active-bar hidden">
+        <span id="roomCodeLabel" class="room-code-badge">SALA: ------</span>
+        <div class="row">
+          <button id="btnShareRoom" class="btn-solid" type="button">Compartir enlace</button>
+          <button id="btnLeaveRoom" class="btn-danger-sm" type="button">Salir</button>
+        </div>
+      </div>
+    </section>
 
-    <!-- ÁREA PRINCIPAL -->
-    <main id="workspace"></main>
+    <!-- Chat único -->
+    <main id="chatFeed">
+      <div class="empty-state">
+        Toca un botón de idioma abajo para hablar. El audio saldrá por el altavoz o por tus audífonos automáticamente.
+      </div>
+    </main>
 
-    <!-- ESTADO EN VIVO -->
     <div id="liveBar" class="live-bar"></div>
 
-    <!-- CONTROLES INFERIORES -->
     <footer>
-      <div id="textBar" class="input-row hidden">
-        <input type="text" id="userInput" placeholder="Escribe tu respuesta en inglés..." autocomplete="off" />
-        <button id="btnSubmitText" class="btn btn-primary" type="button">Evaluar</button>
+      <!-- Controles MODO CARA A CARA -->
+      <div id="localLangRow" class="lang-row">
+        <select id="langA" aria-label="Idioma A"></select>
+        <button id="btnSwap" class="icon-btn" title="Intercambiar idiomas">⇄</button>
+        <select id="langB" aria-label="Idioma B"></select>
       </div>
-      <button id="btnRecord" class="rec-btn" type="button">🎙 Hablar ahora</button>
+
+      <!-- Control de idioma MODO A DISTANCIA -->
+      <div id="remoteLangRow" class="single-lang hidden">
+        <span>Mi idioma:</span>
+        <select id="myLang" aria-label="Mi idioma"></select>
+      </div>
+
+      <div class="text-row">
+        <input type="text" id="manualInput" placeholder="O escribe aquí..." />
+        <button id="btnSendText" class="btn-ghost" type="button">Enviar</button>
+      </div>
+
+      <!-- Botones de voz CARA A CARA -->
+      <div id="localMicRow" class="mic-row">
+        <button id="btnMicA" class="mic-btn mic-a" type="button">
+          <span id="labelMicA">Hablar Español</span>
+          <small>Toca para hablar</small>
+        </button>
+        <button id="btnMicB" class="mic-btn mic-b" type="button">
+          <span id="labelMicB">Hablar Inglés</span>
+          <small>Toca para hablar</small>
+        </button>
+      </div>
+
+      <!-- Botón único de voz A DISTANCIA -->
+      <button id="btnMicRemote" class="mic-btn mic-b hidden" type="button" disabled>
+        <span id="labelMicRemote">Hablar Español</span>
+        <small id="subMicRemote">Crea o entra a una sala arriba</small>
+      </button>
     </footer>
   </div>
 
   <script>
-    const PHRASE_BANK = {
-      A1: [
-        { en: "Hello, my name is Carlos and I live in Venezuela.", es: "Hola, me llamo Carlos y vivo en Venezuela." },
-        { en: "Could I have a glass of water, please?", es: "¿Me podría dar un vaso de agua, por favor?" },
-        { en: "What time does the bus arrive?", es: "¿A qué hora llega el autobús?" },
-        { en: "I like learning English every morning.", es: "Me gusta aprender inglés todas las mañanas." },
-        { en: "Where is the nearest train station?", es: "¿Dónde está la estación de tren más cercana?" }
-      ],
-      A2: [
-        { en: "I went to the market yesterday to buy fresh fruit.", es: "Fui al mercado ayer a comprar fruta fresca." },
-        { en: "Can you tell me how to get to the nearest pharmacy?", es: "¿Puedes decirme cómo llegar a la farmacia más cercana?" },
-        { en: "She has worked at this school for three years.", es: "Ella ha trabajado en esta escuela durante tres años." },
-        { en: "We should leave early because there is heavy traffic.", es: "Deberíamos salir temprano porque hay mucho tráfico." },
-        { en: "Did you enjoy the movie we watched last night?", es: "¿Disfrutaste la película que vimos anoche?" }
-      ],
-      B1: [
-        { en: "Although it was raining heavily, we decided to continue our trip.", es: "Aunque estaba lloviendo fuerte, decidimos continuar nuestro viaje." },
-        { en: "If I had more free time, I would build a new robotics project.", es: "Si tuviera más tiempo libre, construiría un nuevo proyecto de robótica." },
-        { en: "Could you explain how this sensor measures the signal?", es: "¿Podrías explicar cómo mide la señal este sensor?" },
-        { en: "I have been practicing my pronunciation to sound more natural.", es: "He estado practicando mi pronunciación para sonar más natural." }
-      ],
-      B2: [
-        { en: "Despite the initial technical challenges, the prototype exceeded expectations.", es: "A pesar de los retos técnicos iniciales, el prototipo superó las expectativas." },
-        { en: "Not only did the students finish on time, but they also improved the design.", es: "Los estudiantes no solo terminaron a tiempo, sino que también mejoraron el diseño." },
-        { en: "We need to weigh the pros and cons before scaling the platform.", es: "Necesitamos sopesar los pros y los contras antes de escalar la plataforma." }
-      ],
-      C1: [
-        { en: "Had we anticipated the spike in demand, we would have implemented caching earlier.", es: "Si hubiéramos anticipado el pico de demanda, habríamos implementado caché antes." },
-        { en: "The subtle nuances of intonation can completely alter a speaker's intent.", es: "Los matices sutiles de la entonación pueden alterar por completo la intención del hablante." },
-        { en: "Sustained deliberate practice yields far better results than passive exposure.", es: "La práctica deliberada sostenida da resultados mucho mejores que la exposición pasiva." }
-      ]
-    };
-
-    const SCENARIOS = [
-      { id: "restaurant", name: "Restaurante", opener: "Welcome! Table for one today? Would you like to start with something to drink?", es: "¡Bienvenido! ¿Mesa para uno hoy? ¿Te gustaría empezar con algo de beber?" },
-      { id: "interview", name: "Entrevista", opener: "Thanks for coming in today. Could you tell me a little bit about yourself and your experience?", es: "Gracias por venir hoy. ¿Podrías contarme un poco sobre ti y tu experiencia?" },
-      { id: "airport", name: "Aeropuerto", opener: "Good afternoon. May I see your passport and boarding pass, please? Are you checking any bags?", es: "Buenas tardes. ¿Puedo ver su pasaporte y tarjeta de embarque? ¿Va a facturar equipaje?" },
-      { id: "tech", name: "Clase / Tech", opener: "Hi! I heard you are building an educational technology project. How does it work?", es: "¡Hola! Escuché que estás creando un proyecto de tecnología educativa. ¿Cómo funciona?" },
-      { id: "free", name: "Charla libre", opener: "Hey there! How is your day going so far? What would you like to talk about today?", es: "¡Hola! ¿Cómo va tu día hasta ahora? ¿De qué te gustaría conversar hoy?" }
+    const LANGS = [
+      { api: "es", speech: "es-ES", name: "Español" },
+      { api: "en", speech: "en-US", name: "Inglés" },
+      { api: "fr", speech: "fr-FR", name: "Francés" },
+      { api: "pt", speech: "pt-BR", name: "Portugués" },
+      { api: "de", speech: "de-DE", name: "Alemán" },
+      { api: "it", speech: "it-IT", name: "Italiano" },
+      { api: "zh-CN", speech: "zh-CN", name: "Chino" },
+      { api: "ja", speech: "ja-JP", name: "Japonés" },
+      { api: "ko", speech: "ko-KR", name: "Coreano" },
+      { api: "ru", speech: "ru-RU", name: "Ruso" },
+      { api: "ar", speech: "ar-SA", name: "Árabe" },
+      { api: "hi", speech: "hi-IN", name: "Hindi" }
     ];
 
-    const state = {
-      mode: "pronunciation",
-      engine: localStorage.getItem("tutor_engine") || "local",
-      tts: localStorage.getItem("tutor_tts") || "browser",
-      level: localStorage.getItem("tutor_level") || "A2",
-      audioMode: localStorage.getItem("tutor_audio") || "speaker",
-      speed: parseFloat(localStorage.getItem("tutor_speed") || "1.0"),
-      groqModel: localStorage.getItem("tutor_groq_model") || "llama-3.3-70b-versatile",
-      geminiModel: localStorage.getItem("tutor_gemini_model") || "gemini-3.8-flash",
-      scores: [],
-      pronIndex: 0,
-      pronTarget: null,
-      pronHistory: [],
-      dictIndex: 1,
-      dictTarget: null,
-      dictReveal: false,
-      dictHistory: [],
-      scenarioId: "restaurant",
-      rpMessages: []
-    };
+    const MQTT_BROKER = "wss://broker.emqx.io:8084/mqtt";
+    const TOPIC_PREFIX = "cordova22-traductor-v1/";
 
-    // Referencias DOM
-    const levelPill = document.getElementById("levelPill");
-    const enginePill = document.getElementById("enginePill");
-    const avgPill = document.getElementById("avgPill");
-    const btnSpeed = document.getElementById("btnSpeed");
+    // DOM
+    const tabLocal = document.getElementById("tabLocal");
+    const tabRemote = document.getElementById("tabRemote");
     const btnSettings = document.getElementById("btnSettings");
     const settingsPanel = document.getElementById("settingsPanel");
     const engineSelect = document.getElementById("engineSelect");
-    const levelSelect = document.getElementById("levelSelect");
     const audioMode = document.getElementById("audioMode");
-    const ttsSelect = document.getElementById("ttsSelect");
-    const boxGroq = document.getElementById("boxGroq");
-    const boxGemini = document.getElementById("boxGemini");
-    const boxEleven = document.getElementById("boxEleven");
-    const groqKeyInput = document.getElementById("groqKeyInput");
-    const groqModelInput = document.getElementById("groqModelInput");
-    const geminiKeyInput = document.getElementById("geminiKeyInput");
-    const geminiModelInput = document.getElementById("geminiModelInput");
-    const elKeyInput = document.getElementById("elKeyInput");
-    const elVoiceInput = document.getElementById("elVoiceInput");
-    const btnReset = document.getElementById("btnReset");
-    const workspace = document.getElementById("workspace");
+    const enginePill = document.getElementById("enginePill");
+    const audioPill = document.getElementById("audioPill");
+    const connPill = document.getElementById("connPill");
+    const keyField = document.getElementById("keyField");
+    const apiKeyInput = document.getElementById("apiKeyInput");
+    const btnClear = document.getElementById("btnClear");
+
+    const roomBar = document.getElementById("roomBar");
+    const roomJoinView = document.getElementById("roomJoinView");
+    const roomActiveView = document.getElementById("roomActiveView");
+    const roomCodeInput = document.getElementById("roomCodeInput");
+    const btnJoinRoom = document.getElementById("btnJoinRoom");
+    const btnCreateRoom = document.getElementById("btnCreateRoom");
+    const roomCodeLabel = document.getElementById("roomCodeLabel");
+    const btnShareRoom = document.getElementById("btnShareRoom");
+    const btnLeaveRoom = document.getElementById("btnLeaveRoom");
+
+    const chatFeed = document.getElementById("chatFeed");
     const liveBar = document.getElementById("liveBar");
-    const textBar = document.getElementById("textBar");
-    const userInput = document.getElementById("userInput");
-    const btnSubmitText = document.getElementById("btnSubmitText");
-    const btnRecord = document.getElementById("btnRecord");
 
-    // Restaurar configuraciones
-    engineSelect.value = state.engine;
-    levelSelect.value = state.level;
-    audioMode.value = state.audioMode;
-    ttsSelect.value = state.tts;
-    groqKeyInput.value = localStorage.getItem("tutor_groq_key") || "";
-    groqModelInput.value = state.groqModel;
-    geminiKeyInput.value = localStorage.getItem("tutor_gemini_key") || localStorage.getItem("mob_gemini_key") || "";
-    geminiModelInput.value = state.geminiModel;
-    elKeyInput.value = localStorage.getItem("tutor_el_key") || "";
-    elVoiceInput.value = localStorage.getItem("tutor_el_voice") || "EXAVITQu4vr4xnSDxMaL";
+    const localLangRow = document.getElementById("localLangRow");
+    const remoteLangRow = document.getElementById("remoteLangRow");
+    const langA = document.getElementById("langA");
+    const langB = document.getElementById("langB");
+    const myLang = document.getElementById("myLang");
+    const btnSwap = document.getElementById("btnSwap");
+    const manualInput = document.getElementById("manualInput");
+    const btnSendText = document.getElementById("btnSendText");
 
-    let mediaRecorder = null;
-    let audioChunks = [];
-    let speechRec = null;
-    let currentAudio = null;
-    let isRecording = false;
-    let isBusy = false;
-    let recTimer = null;
-    let recSeconds = 0;
+    const localMicRow = document.getElementById("localMicRow");
+    const btnMicA = document.getElementById("btnMicA");
+    const btnMicB = document.getElementById("btnMicB");
+    const labelMicA = document.getElementById("labelMicA");
+    const labelMicB = document.getElementById("labelMicB");
+    const btnMicRemote = document.getElementById("btnMicRemote");
+    const labelMicRemote = document.getElementById("labelMicRemote");
+    const subMicRemote = document.getElementById("subMicRemote");
+
+    LANGS.forEach((l, i) => {
+      langA.add(new Option(l.name, i));
+      langB.add(new Option(l.name, i));
+      myLang.add(new Option(l.name, i));
+    });
+    langA.value = 0;
+    langB.value = 1;
+    myLang.value = localStorage.getItem("mob_my_lang") || "0";
+
+    apiKeyInput.value = localStorage.getItem("mob_gemini_key") || "";
+    engineSelect.value = localStorage.getItem("mob_engine") || "mymemory";
+    audioMode.value = localStorage.getItem("mob_audio") || "speaker";
+
+    // Estado
+    const mySenderId = "u_" + Math.random().toString(36).slice(2, 10);
+    const seenMsgs = new Set();
+    let appMode = "local"; // "local" | "remote"
+    let mqttClient = null;
+    let activeRoom = "";
+    let isConnected = false;
+    let recognition = null;
+    let activeSide = null;
+    let isSpeaking = false;
     let audioUnlocked = false;
+    let history = [];
 
     function escapeHtml(str) {
       return String(str || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
     }
 
-    function scoreClass(score) {
-      if (score >= 80) return "score-high";
-      if (score >= 55) return "score-mid";
-      return "score-low";
-    }
+    function syncUI() {
+      labelMicA.textContent = `Hablar ${LANGS[langA.value].name}`;
+      labelMicB.textContent = `Hablar ${LANGS[langB.value].name}`;
+      labelMicRemote.textContent = `Hablar ${LANGS[myLang.value].name}`;
 
-    function addScore(score) {
-      if (typeof score !== "number" || isNaN(score)) return;
-      state.scores.push(score);
-      const avg = Math.round(state.scores.reduce((a, b) => a + b, 0) / state.scores.length);
-      avgPill.textContent = `${avg}% (${state.scores.length})`;
-      avgPill.classList.remove("hidden");
-    }
+      const isGem = engineSelect.value === "gemini";
+      keyField.classList.toggle("dimmed", !isGem);
+      enginePill.textContent = isGem ? "Gemini 3.8" : "MyMemory";
+      const audioLabels = { speaker: "Altavoz", headphones: "Audífonos", mute: "Silencio" };
+      audioPill.textContent = audioLabels[audioMode.value];
 
-    function setStatus(msg, isRec = false) {
-      liveBar.textContent = msg;
-      liveBar.classList.toggle("rec", isRec);
-    }
+      const isRemote = appMode === "remote";
+      tabLocal.classList.toggle("active", !isRemote);
+      tabRemote.classList.toggle("active", isRemote);
+      roomBar.classList.toggle("hidden", !isRemote);
+      localLangRow.classList.toggle("hidden", isRemote);
+      localMicRow.classList.toggle("hidden", isRemote);
+      remoteLangRow.classList.toggle("hidden", !isRemote);
+      btnMicRemote.classList.toggle("hidden", !isRemote);
 
-    function setBusy(busy) {
-      isBusy = busy;
-      btnRecord.disabled = busy;
-      btnSubmitText.disabled = busy;
-    }
-
-    function syncSettingsBoxes() {
-      boxGroq.classList.toggle("hidden", state.engine !== "groq");
-      boxGemini.classList.toggle("hidden", state.engine !== "gemini");
-      boxEleven.classList.toggle("hidden", state.tts !== "elevenlabs");
-      const labels = { local: "Local", groq: "Groq", gemini: "Gemini" };
-      enginePill.textContent = labels[state.engine] || "Local";
-    }
-
-    function getCurrentBank() {
-      return PHRASE_BANK[state.level] || PHRASE_BANK.A2;
-    }
-
-    function initTargets() {
-      const bank = getCurrentBank();
-      state.pronTarget = bank[state.pronIndex % bank.length];
-      state.dictTarget = bank[state.dictIndex % bank.length];
-      if (state.rpMessages.length === 0) initRoleplay(state.scenarioId);
-    }
-
-    function initRoleplay(scenId) {
-      state.scenarioId = scenId;
-      const sc = SCENARIOS.find(s => s.id === scenId) || SCENARIOS[0];
-      state.rpMessages = [{ role: "tutor", en: sc.opener, es: sc.es, showEs: false }];
-    }
-
-    // ============ AUDIO TTS (NAVEGADOR O ELEVENLABS) ============
-    function stopAllAudio() {
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      if (currentAudio) {
-        currentAudio.pause();
-        currentAudio = null;
+      if (isRemote) {
+        btnMicRemote.disabled = !isConnected || isSpeaking;
+        subMicRemote.textContent = isConnected
+          ? `Conectado a sala ${activeRoom}`
+          : "Crea o entra a una sala arriba";
+        manualInput.placeholder = isConnected
+          ? `Escribe en ${LANGS[myLang.value].name} para enviar...`
+          : "Entra a una sala primero...";
+      } else {
+        manualInput.placeholder = "O escribe aquí (traduce de izq. a der.)...";
       }
     }
 
+    function addSystemNote(text) {
+      const empty = chatFeed.querySelector(".empty-state");
+      if (empty) empty.remove();
+      const el = document.createElement("div");
+      el.className = "sys-note";
+      el.textContent = text;
+      chatFeed.appendChild(el);
+      chatFeed.scrollTop = chatFeed.scrollHeight;
+    }
+
+    function addBubble(side, meta, orig, trans, speechCode) {
+      const empty = chatFeed.querySelector(".empty-state");
+      if (empty) empty.remove();
+
+      const div = document.createElement("div");
+      div.className = `bubble side-${side}`;
+      div.innerHTML = `
+        <div class="bubble-meta">
+          <span>${escapeHtml(meta)}</span>
+          ${speechCode ? '<button class="replay-btn" title="Repetir audio">🔊</button>' : ""}
+        </div>
+        ${orig ? `<div class="bubble-orig">${escapeHtml(orig)}</div>` : ""}
+        <div class="bubble-trans">${escapeHtml(trans)}</div>
+      `;
+      const rep = div.querySelector(".replay-btn");
+      if (rep) {
+        rep.addEventListener("click", () => {
+          unlockSpeech();
+          speakText(trans, speechCode, true);
+        });
+      }
+      chatFeed.appendChild(div);
+      chatFeed.scrollTop = chatFeed.scrollHeight;
+    }
+
+    // ============ AUDIO TTS ============
     function unlockSpeech() {
       if (audioUnlocked || !("speechSynthesis" in window)) return;
       window.speechSynthesis.speak(new SpeechSynthesisUtterance(""));
       audioUnlocked = true;
     }
 
-    function pickEnglishVoice() {
+    function setMicsDisabled(disabled) {
+      btnMicA.disabled = disabled;
+      btnMicB.disabled = disabled;
+      btnMicRemote.disabled = disabled || !isConnected;
+    }
+
+    function pickBestVoice(langCode) {
       const voices = window.speechSynthesis.getVoices();
-      const en = voices.filter(v => v.lang.toLowerCase().startsWith("en"));
+      const shortLang = langCode.split("-")[0].toLowerCase();
+      const matching = voices.filter(v => v.lang.toLowerCase().startsWith(shortLang));
+      if (!matching.length) return null;
       return (
-        en.find(v => /natural|neural|google/i.test(v.name) && v.lang.toLowerCase() === "en-us") ||
-        en.find(v => /natural|neural|google/i.test(v.name)) ||
-        en.find(v => v.lang.toLowerCase() === "en-us") ||
-        en[0] || null
+        matching.find(v => /natural|neural|google/i.test(v.name) && v.lang.toLowerCase() === langCode.toLowerCase()) ||
+        matching.find(v => /natural|neural|google/i.test(v.name)) ||
+        matching.find(v => v.lang.toLowerCase() === langCode.toLowerCase()) ||
+        matching[0]
       );
     }
 
-    function speakBrowser(text, force = false) {
+    function speakText(text, langCode, force = false) {
+      if (!force && audioMode.value === "mute") return;
       if (!("speechSynthesis" in window)) return;
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = "en-US";
-      utter.rate = state.speed;
-      const v = pickEnglishVoice();
-      if (v) utter.voice = v;
+      window.speechSynthesis.cancel();
 
-      if (state.audioMode === "speaker" && !force) {
-        btnRecord.disabled = true;
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = langCode;
+      const best = pickBestVoice(langCode);
+      if (best) utter.voice = best;
+
+      if (audioMode.value === "speaker" && !force) {
+        isSpeaking = true;
+        setMicsDisabled(true);
         utter.onend = utter.onerror = () => {
-          setTimeout(() => { if (!isBusy) btnRecord.disabled = false; }, 280);
+          setTimeout(() => {
+            isSpeaking = false;
+            setMicsDisabled(false);
+          }, 300);
         };
       }
       window.speechSynthesis.speak(utter);
-    }
-
-    async function speakEnglish(text, force = false) {
-      if (!force && state.audioMode === "mute") return;
-      stopAllAudio();
-
-      const elKey = elKeyInput.value.trim();
-      const voiceId = (elVoiceInput.value.trim() || "EXAVITQu4vr4xnSDxMaL");
-
-      if (state.tts === "elevenlabs" && elKey.length > 10) {
-        try {
-          if (state.audioMode === "speaker" && !force) btnRecord.disabled = true;
-          const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
-            method: "POST",
-            headers: {
-              "xi-api-key": elKey,
-              "Content-Type": "application/json",
-              "Accept": "audio/mpeg"
-            },
-            body: JSON.stringify({
-              text,
-              model_id: "eleven_flash_v2_5"
-            })
-          });
-          if (!res.ok) throw new Error(`ElevenLabs HTTP ${res.status}`);
-          const blob = await res.blob();
-          const url = URL.createObjectURL(blob);
-          const audio = new Audio(url);
-          audio.playbackRate = state.speed;
-          currentAudio = audio;
-          audio.onended = audio.onerror = () => {
-            URL.revokeObjectURL(url);
-            currentAudio = null;
-            if (state.audioMode === "speaker" && !force) {
-              setTimeout(() => { if (!isBusy) btnRecord.disabled = false; }, 280);
-            }
-          };
-          await audio.play();
-          return;
-        } catch (err) {
-          btnRecord.disabled = false;
-          setStatus("ElevenLabs no respondió; usando voz del navegador.");
-        }
-      }
-
-      speakBrowser(text, force);
     }
 
     if ("speechSynthesis" in window) {
       window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
     }
 
-    // ============ EVALUACIÓN LOCAL (NAVEGADOR, $0, INSTANTÁNEA) ============
-    function normalizeWords(str) {
-      return String(str || "")
-        .toLowerCase()
-        .replace(/[’']/g, "'")
-        .replace(/[^a-z0-9'\s]/g, " ")
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean);
-    }
-
-    function levenshtein(a, b) {
-      const m = a.length, n = b.length;
-      const dp = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
-      for (let i = 0; i <= m; i++) dp[i][0] = i;
-      for (let j = 0; j <= n; j++) dp[0][j] = j;
-      for (let i = 1; i <= m; i++) {
-        for (let j = 1; j <= n; j++) {
-          dp[i][j] = Math.min(
-            dp[i - 1][j] + 1,
-            dp[i][j - 1] + 1,
-            dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
-          );
-        }
-      }
-      return dp[m][n];
-    }
-
-    function evaluatePronunciationLocal(heardText) {
-      const target = state.pronTarget.en;
-      const tWords = normalizeWords(target);
-      const hWords = normalizeWords(heardText);
-      const pool = [...hWords];
-      const weak = [];
-      let matched = 0;
-
-      for (const tw of tWords) {
-        const exactIdx = pool.indexOf(tw);
-        if (exactIdx !== -1) {
-          matched++;
-          pool.splice(exactIdx, 1);
-        } else {
-          // Tolerancia leve para palabras largas muy parecidas
-          const closeIdx = pool.findIndex(hw => tw.length >= 5 && levenshtein(tw, hw) === 1);
-          if (closeIdx !== -1) {
-            matched += 0.7;
-            weak.push(tw);
-            pool.splice(closeIdx, 1);
-          } else {
-            weak.push(tw);
-          }
-        }
-      }
-
-      const score = Math.max(0, Math.min(100, Math.round((matched / Math.max(1, tWords.length)) * 100)));
-      let feedback = "Excelente claridad: el navegador entendió toda tu frase sin problemas.";
-      let praise = "Muy buena inteligibilidad y ritmo.";
-      if (score < 85 && score >= 55) {
-        feedback = "Buen intento. Repite con más pausa y vocaliza bien las palabras marcadas en rojo.";
-        praise = "La mayor parte de la frase se entendió bien.";
-      } else if (score < 55) {
-        feedback = "El navegador tuvo dificultad para entender varias palabras. Escucha el modelo a 0.75x e inténtalo de nuevo.";
-        praise = "Sigue practicando, cada repetición mejora la claridad.";
-      }
-
-      addScore(score);
-      state.pronHistory.unshift({
-        engine: "Local",
-        target,
-        score,
-        heard: heardText || "Inaudible",
-        weak_words: weak,
-        feedback_es: feedback,
-        praise_es: praise
-      });
-      if (state.pronHistory.length > 5) state.pronHistory.pop();
-      setStatus("");
-      render();
-    }
-
-    function evaluateDictationLocal(written) {
-      const target = state.dictTarget.en;
-      const tWords = normalizeWords(target);
-      const wWords = normalizeWords(written);
-      const mistakes = [];
-      let pts = 0;
-      const used = new Set();
-
-      tWords.forEach((tw, idx) => {
-        if (wWords[idx] === tw) {
-          pts += 1;
-          used.add(idx);
-          return;
-        }
-        // Buscar coincidencia cercana
-        let bestIdx = -1;
-        let bestDist = 99;
-        wWords.forEach((ww, j) => {
-          if (used.has(j)) return;
-          const d = levenshtein(tw, ww);
-          if (d < bestDist) { bestDist = d; bestIdx = j; }
-        });
-
-        if (bestIdx !== -1 && bestDist === 0) {
-          pts += 0.85;
-          used.add(bestIdx);
-          mistakes.push(`Orden: "${tw}"`);
-        } else if (bestIdx !== -1 && bestDist <= 2 && tw.length >= 3) {
-          pts += 0.5;
-          used.add(bestIdx);
-          mistakes.push(`${wWords[bestIdx]} → ${tw}`);
-        } else {
-          mistakes.push(`Faltó: "${tw}"`);
-        }
-      });
-
-      const extraCount = Math.max(0, wWords.length - tWords.length);
-      const rawScore = Math.round(((pts - extraCount * 0.25) / Math.max(1, tWords.length)) * 100);
-      const score = Math.max(0, Math.min(100, rawScore));
-
-      let feedback = "¡Perfecto! Escribiste la frase exacta.";
-      if (score < 100 && score >= 75) feedback = "Muy bien, solo hubo pequeños detalles de ortografía marcados abajo.";
-      else if (score < 75) feedback = "Compara tu texto con la frase correcta y vuelve a escucharla a velocidad 0.75x.";
-
-      addScore(score);
-      state.dictReveal = true;
-      state.dictHistory.unshift({
-        engine: "Local",
-        written,
-        target,
-        score,
-        correct_sentence: target,
-        mistakes,
-        feedback_es: feedback
-      });
-      if (state.dictHistory.length > 5) state.dictHistory.pop();
-      setStatus("");
-      render();
-    }
-
-    // ============ MOTORES CLOUD: GROQ (RÁPIDO) Y GEMINI (AUDIO NATIVO) ============
-    async function transcribeWithGroq(blob, cleanMime) {
-      const apiKey = groqKeyInput.value.trim();
-      if (apiKey.length < 10) {
-        settingsPanel.classList.add("open");
-        throw new Error("Pega tu clave gratuita de Groq (gsk_...) en ⚙.");
-      }
-
-      const ext = cleanMime.includes("mp4") ? "mp4" : cleanMime.includes("ogg") ? "ogg" : "webm";
-      const formData = new FormData();
-      formData.append("file", new File([blob], `audio.${ext}`, { type: cleanMime }));
-      formData.append("model", "whisper-large-v3-turbo");
-      formData.append("language", "en");
-
+    // ============ TRADUCCIÓN (MYMEMORY / GEMINI) ============
+    async function fetchWithTimeout(url, options = {}, timeoutMs = 7000) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 12000);
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
-        const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-          method: "POST",
-          headers: { "Authorization": `Bearer ${apiKey}` },
-          body: formData,
-          signal: controller.signal
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data?.error?.message || `Groq Whisper HTTP ${res.status}`);
-        return (data.text || "").trim();
+        return await fetch(url, { ...options, signal: controller.signal });
       } finally {
         clearTimeout(timer);
       }
     }
 
-    async function callGroqJSON(prompt) {
-      const apiKey = groqKeyInput.value.trim();
-      if (apiKey.length < 10) {
-        settingsPanel.classList.add("open");
-        throw new Error("Pega tu clave gratuita de Groq (gsk_...) en ⚙.");
-      }
-
-      const model = groqModelInput.value.trim() || "llama-3.3-70b-versatile";
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 12000);
-      try {
-        const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${apiKey}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model,
-            messages: [
-              { role: "system", content: "Eres un profesor experto de inglés para hispanohablantes. Responde EXCLUSIVAMENTE con un objeto JSON válido, sin markdown ni texto extra." },
-              { role: "user", content: prompt }
-            ],
-            response_format: { type: "json_object" },
-            temperature: 0.25
-          }),
-          signal: controller.signal
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data?.error?.message || `Groq HTTP ${res.status}`);
-        const raw = data?.choices?.[0]?.message?.content || "{}";
-        return JSON.parse(raw);
-      } finally {
-        clearTimeout(timer);
-      }
+    async function translateWithMyMemory(text, srcApi, dstApi) {
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${srcApi}|${dstApi}`;
+      const res = await fetchWithTimeout(url, {}, 7000);
+      const data = await res.json();
+      return data?.responseData?.translatedText || text;
     }
 
-    async function callGeminiJSON(parts) {
-      const apiKey = geminiKeyInput.value.trim();
-      if (apiKey.length < 10) {
-        settingsPanel.classList.add("open");
-        throw new Error("Pega tu clave de Google AI Studio (AIza...) en ⚙.");
-      }
+    async function translateWithGemini(text, srcName, dstName, apiKey) {
+      const ctx = history
+        .slice(-6)
+        .map((h, i) => `${i + 1}. [${h.pair}] "${h.orig}" -> "${h.trans}"`)
+        .join("\n");
 
-      const model = geminiModelInput.value.trim() || "gemini-3.8-flash";
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const body = JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.3
-        }
-      });
+      const prompt = `Traduce del ${srcName} al ${dstName} de forma natural y precisa, manteniendo el tono y contexto.
+${ctx ? "Contexto reciente:\n" + ctx + "\n" : ""}
+Responde SOLO con la traducción final, sin comillas ni explicaciones.
+Frase: "${text}"`;
 
-      for (let intento = 1; intento <= 2; intento++) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 16000);
-        try {
-          const res = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body,
-            signal: controller.signal
-          });
-          const data = await res.json();
-          if (res.ok) {
-            const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-            const cleaned = raw.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-            return JSON.parse(cleaned);
-          }
-          const msg = data?.error?.message || `HTTP ${res.status}`;
-          if ((res.status === 503 || res.status === 429 || /high demand/i.test(msg)) && intento === 1) {
-            setStatus("Alta demanda en Gemini, reintentando...");
-            await new Promise(r => setTimeout(r, 1000));
-            continue;
-          }
-          throw new Error(msg);
-        } finally {
-          clearTimeout(timer);
-        }
-      }
-    }
-
-    // ============ EJERCICIOS NUEVOS ============
-    async function nextExercise(useAI = false) {
-      const bank = getCurrentBank();
-      if (!useAI) {
-        if (state.mode === "pronunciation") {
-          state.pronIndex = (state.pronIndex + 1) % bank.length;
-          state.pronTarget = bank[state.pronIndex];
-        } else {
-          state.dictIndex = (state.dictIndex + 1) % bank.length;
-          state.dictTarget = bank[state.dictIndex];
-          state.dictReveal = false;
-        }
-        render();
-        return;
-      }
-
-      if (state.engine === "local") {
-        setStatus("Para generar frases infinitas con IA, elige Groq (gratis) o Gemini en ⚙.");
-        return;
-      }
-
-      setBusy(true);
-      setStatus(`Generando frase (${state.engine === "groq" ? "Groq" : "Gemini"})...`);
-      try {
-        const prompt = `Genera UNA frase natural en inglés útil para practicar nivel CEFR ${state.level} (entre 8 y 16 palabras).
-Responde SOLO en JSON válido con las claves:
-{ "en": "frase en inglés", "es": "traducción natural al español" }`;
-        const res = state.engine === "groq"
-          ? await callGroqJSON(prompt)
-          : await callGeminiJSON([{ text: prompt }]);
-
-        if (res.en && res.es) {
-          if (state.mode === "pronunciation") state.pronTarget = res;
-          else { state.dictTarget = res; state.dictReveal = false; }
-          setStatus("");
-          render();
-          speakEnglish(res.en);
-        }
-      } catch (e) {
-        setStatus(e.message);
-      } finally {
-        setBusy(false);
-      }
-    }
-
-    // ============ CAPTURA DE VOZ (LOCAL SPEECH REC vs MEDIARECORDER) ============
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    function toggleLocalSpeechRec() {
-      if (!SpeechRecognition) {
-        setStatus("Tu navegador no soporta voz local. Usa Chrome/Edge o cambia a Groq en ⚙.");
-        return;
-      }
-      if (isRecording && speechRec) {
-        speechRec.stop();
-        return;
-      }
-
-      stopAllAudio();
-      speechRec = new SpeechRecognition();
-      speechRec.lang = "en-US";
-      speechRec.interimResults = true;
-      speechRec.continuous = false;
-
-      let lastTranscript = "";
-
-      speechRec.onstart = () => {
-        isRecording = true;
-        btnRecord.classList.add("recording");
-        btnRecord.textContent = "⏹ Detener";
-        setStatus("Escuchando en inglés (Modo Local)...", true);
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const payload = {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.2 }
+        })
       };
 
-      speechRec.onresult = (e) => {
+      for (let intento = 1; intento <= 2; intento++) {
+        const res = await fetchWithTimeout(url, payload, 7000);
+        const data = await res.json();
+        if (res.ok) return (data?.candidates?.[0]?.content?.parts?.[0]?.text || text).trim();
+        const msg = data?.error?.message || `HTTP ${res.status}`;
+        if ((res.status === 503 || res.status === 429 || /high demand/i.test(msg)) && intento === 1) {
+          await new Promise(r => setTimeout(r, 900));
+          continue;
+        }
+        throw new Error(msg);
+      }
+    }
+
+    async function translatePair(text, srcApi, srcName, dstApi, dstName) {
+      if (srcApi === dstApi) return { translated: text, engineUsed: "Mismo idioma" };
+      const apiKey = apiKeyInput.value.trim();
+      const wantsGemini = engineSelect.value === "gemini";
+
+      if (!wantsGemini || apiKey.length <= 10) {
+        return { translated: await translateWithMyMemory(text, srcApi, dstApi), engineUsed: "MyMemory" };
+      }
+      try {
+        return { translated: await translateWithGemini(text, srcName, dstName, apiKey), engineUsed: "Gemini" };
+      } catch {
+        return { translated: await translateWithMyMemory(text, srcApi, dstApi), engineUsed: "MyMemory (respaldo)" };
+      }
+    }
+
+    // Flujo Cara a cara
+    async function processLocalTranslation(text, side) {
+      const clean = text.trim();
+      if (!clean) return;
+      const src = LANGS[side === "a" ? langA.value : langB.value];
+      const dst = LANGS[side === "a" ? langB.value : langA.value];
+
+      liveBar.classList.remove("active");
+      liveBar.textContent = "Traduciendo...";
+
+      try {
+        const { translated, engineUsed } = await translatePair(clean, src.api, src.name, dst.api, dst.name);
+        const pair = `${src.name} → ${dst.name}`;
+        history.push({ pair, orig: clean, trans: translated });
+        if (history.length > 6) history.shift();
+
+        addBubble(side, `${pair} · ${engineUsed}`, clean, translated, dst.speech);
+        liveBar.textContent = "";
+        speakText(translated, dst.speech);
+      } catch {
+        liveBar.textContent = "Sin conexión al traducir.";
+      }
+    }
+
+    // ============ SALA REMOTA (MQTT POR WEBSOCKETS) ============
+    function generateRoomCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let code = "";
+      for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    function connectToRoom(rawCode) {
+      unlockSpeech();
+      const code = String(rawCode || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
+      if (code.length < 3) {
+        liveBar.textContent = "Escribe un código de al menos 3 caracteres o toca Crear.";
+        return;
+      }
+      if (typeof mqtt === "undefined") {
+        liveBar.textContent = "No cargó la librería de red. Verifica tu conexión a internet.";
+        return;
+      }
+
+      leaveRoom(false);
+      activeRoom = code;
+      const topic = TOPIC_PREFIX + activeRoom;
+      liveBar.textContent = `Conectando a sala ${activeRoom}...`;
+
+      mqttClient = mqtt.connect(MQTT_BROKER, {
+        clientId: "tr_" + Math.random().toString(16).slice(2, 10),
+        clean: true,
+        connectTimeout: 8000,
+        reconnectPeriod: 3000
+      });
+
+      mqttClient.on("connect", () => {
+        isConnected = true;
+        mqttClient.subscribe(topic, { qos: 0 }, (err) => {
+          if (err) {
+            liveBar.textContent = "Error al entrar a la sala.";
+            return;
+          }
+          connPill.classList.remove("hidden");
+          roomJoinView.classList.add("hidden");
+          roomActiveView.classList.remove("hidden");
+          roomCodeLabel.textContent = `SALA: ${activeRoom}`;
+          liveBar.textContent = "";
+          syncUI();
+
+          // Actualizar URL sin recargar
+          const u = new URL(window.location.href);
+          u.searchParams.set("sala", activeRoom);
+          window.history.replaceState({}, "", u.toString());
+
+          addSystemNote(`Conectado a la sala ${activeRoom} (${LANGS[myLang.value].name})`);
+          publishPayload({ type: "join", langName: LANGS[myLang.value].name });
+        });
+      });
+
+      mqttClient.on("reconnect", () => {
+        liveBar.textContent = "Reconectando a la sala...";
+      });
+
+      mqttClient.on("error", () => {
+        liveBar.textContent = "Error de conexión con la sala.";
+      });
+
+      mqttClient.on("message", async (_topic, message) => {
+        try {
+          const data = JSON.parse(message.toString());
+          if (!data || data.senderId === mySenderId) return;
+
+          if (data.type === "join") {
+            addSystemNote(`Otra persona entró (${data.langName || "otro idioma"})`);
+            publishPayload({ type: "here", langName: LANGS[myLang.value].name });
+            return;
+          }
+          if (data.type === "here") {
+            addSystemNote(`Contacto en línea (${data.langName || "otro idioma"})`);
+            return;
+          }
+          if (data.type === "msg") {
+            if (seenMsgs.has(data.msgId)) return;
+            seenMsgs.add(data.msgId);
+
+            const dst = LANGS[myLang.value];
+            liveBar.textContent = "Recibiendo y traduciendo...";
+            const { translated, engineUsed } = await translatePair(
+              data.text,
+              data.srcApi,
+              data.srcName,
+              dst.api,
+              dst.name
+            );
+            const pair = `${data.srcName} → ${dst.name}`;
+            history.push({ pair, orig: data.text, trans: translated });
+            if (history.length > 6) history.shift();
+
+            addBubble("a", `${pair} · ${engineUsed}`, data.text, translated, dst.speech);
+            liveBar.textContent = "";
+            speakText(translated, dst.speech);
+          }
+        } catch {
+          liveBar.textContent = "Error al traducir mensaje recibido.";
+        }
+      });
+    }
+
+    function publishPayload(obj) {
+      if (!mqttClient || !isConnected || !activeRoom) return;
+      const payload = JSON.stringify({ ...obj, senderId: mySenderId });
+      mqttClient.publish(TOPIC_PREFIX + activeRoom, payload);
+    }
+
+    function sendRemoteMessage(text) {
+      const clean = text.trim();
+      if (!clean || !isConnected) return;
+      const src = LANGS[myLang.value];
+      const msgId = mySenderId + "_" + Date.now();
+      seenMsgs.add(msgId);
+
+      publishPayload({
+        type: "msg",
+        msgId,
+        srcApi: src.api,
+        srcName: src.name,
+        text: clean
+      });
+
+      addBubble("b", `Tú (${src.name}) · Enviado`, "", clean, null);
+      liveBar.textContent = "";
+    }
+
+    function leaveRoom(announce = true) {
+      if (mqttClient) {
+        mqttClient.end(true);
+        mqttClient = null;
+      }
+      isConnected = false;
+      activeRoom = "";
+      connPill.classList.add("hidden");
+      roomActiveView.classList.add("hidden");
+      roomJoinView.classList.remove("hidden");
+      if (announce) {
+        const u = new URL(window.location.href);
+        u.searchParams.delete("sala");
+        window.history.replaceState({}, "", u.toString());
+        addSystemNote("Saliste de la sala.");
+      }
+      syncUI();
+    }
+
+    async function shareRoomLink() {
+      const link = `${window.location.origin}${window.location.pathname}?sala=${activeRoom}`;
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: "Traductor en vivo",
+            text: `Únete a mi sala de traducción (${activeRoom}):`,
+            url: link
+          });
+          return;
+        } catch {}
+      }
+      try {
+        await navigator.clipboard.writeText(link);
+        liveBar.textContent = "Enlace copiado. Pégalo en WhatsApp.";
+      } catch {
+        prompt("Copia este enlace y envíalo:", link);
+      }
+    }
+
+    // ============ MICRÓFONO ============
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    function startMic(side) {
+      unlockSpeech();
+      if (!SpeechRecognition) {
+        liveBar.textContent = "Usa Google Chrome o Edge para reconocimiento de voz.";
+        return;
+      }
+      if (isSpeaking) return;
+
+      if (activeSide && recognition) {
+        const wasSame = activeSide === side;
+        recognition.stop();
+        if (wasSame) return;
+      }
+
+      window.speechSynthesis.cancel();
+      const src = side === "remote"
+        ? LANGS[myLang.value]
+        : LANGS[side === "a" ? langA.value : langB.value];
+      const btn = side === "remote" ? btnMicRemote : (side === "a" ? btnMicA : btnMicB);
+
+      recognition = new SpeechRecognition();
+      recognition.lang = src.speech;
+      recognition.interimResults = true;
+      recognition.continuous = false;
+
+      recognition.onstart = () => {
+        activeSide = side;
+        btn.classList.add("listening");
+        liveBar.classList.add("active");
+        liveBar.textContent = `Escuchando (${src.name})...`;
+      };
+
+      recognition.onresult = (e) => {
         let finalStr = "";
         let interimStr = "";
         for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -1086,592 +994,100 @@ Responde SOLO en JSON válido con las claves:
           if (e.results[i].isFinal) finalStr += t;
           else interimStr += t;
         }
-        lastTranscript = finalStr || interimStr;
-        setStatus(lastTranscript, true);
+        liveBar.textContent = finalStr || interimStr;
         if (finalStr) {
-          evaluatePronunciationLocal(finalStr);
+          if (side === "remote") sendRemoteMessage(finalStr);
+          else processLocalTranslation(finalStr, side);
         }
       };
 
-      speechRec.onerror = (e) => {
-        setStatus(e.error === "not-allowed" ? "Permite el micrófono en tu navegador." : "No se escuchó voz clara. Intenta de nuevo.");
+      recognition.onerror = (e) => {
+        liveBar.classList.remove("active");
+        liveBar.textContent = e.error === "not-allowed"
+          ? "Permite el micrófono en tu navegador."
+          : "No se captó voz. Intenta de nuevo.";
       };
 
-      speechRec.onend = () => {
-        isRecording = false;
-        btnRecord.classList.remove("recording");
-        btnRecord.textContent = "🎙 Hablar (Local instantáneo)";
+      recognition.onend = () => {
+        btn.classList.remove("listening");
+        activeSide = null;
       };
 
-      speechRec.start();
-    }
-
-    function pickMimeType() {
-      const types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
-      for (const t of types) {
-        if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return t;
-      }
-      return "";
-    }
-
-    function blobToBase64(blob) {
-      return new Promise((resolve, reject) => {
-        const fr = new FileReader();
-        fr.onloadend = () => resolve(String(fr.result).split(",")[1]);
-        fr.onerror = reject;
-        fr.readAsDataURL(blob);
-      });
-    }
-
-    async function toggleCloudRecording() {
-      if (isRecording && mediaRecorder) {
-        mediaRecorder.stop();
-        return;
-      }
-
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setStatus("Tu navegador no permite grabar audio. Abre el enlace por HTTPS.");
-        return;
-      }
-
-      stopAllAudio();
-
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const mime = pickMimeType();
-        mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-        audioChunks = [];
-
-        mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) audioChunks.push(e.data); };
-
-        mediaRecorder.onstop = async () => {
-          clearInterval(recTimer);
-          isRecording = false;
-          btnRecord.classList.remove("recording");
-          updateRecButtonLabel();
-          stream.getTracks().forEach(t => t.stop());
-
-          const rawType = mediaRecorder.mimeType || "audio/webm";
-          const cleanMime = rawType.split(";")[0];
-          const blob = new Blob(audioChunks, { type: rawType });
-          if (blob.size < 1200) {
-            setStatus("Audio muy corto. Habla un poco más cerca del micrófono.");
-            return;
-          }
-
-          if (state.mode === "pronunciation") {
-            await evaluatePronunciationCloud(blob, cleanMime);
-          } else if (state.mode === "roleplay") {
-            await evaluateRoleplayTurn({ blob, cleanMime });
-          }
-        };
-
-        mediaRecorder.start();
-        isRecording = true;
-        recSeconds = 0;
-        btnRecord.classList.add("recording");
-        btnRecord.textContent = "⏹ Detener y evaluar";
-        setStatus("Grabando... 0s (máx. 15s)", true);
-
-        recTimer = setInterval(() => {
-          recSeconds++;
-          setStatus(`Grabando... ${recSeconds}s (toca para detener)`, true);
-          if (recSeconds >= 15 && mediaRecorder && mediaRecorder.state === "recording") {
-            mediaRecorder.stop();
-          }
-        }, 1000);
-      } catch {
-        setStatus("Permite el acceso al micrófono en tu navegador.");
-      }
-    }
-
-    function handleRecordClick() {
-      unlockSpeech();
-      if (isBusy) return;
-      if (state.mode === "roleplay" && state.engine === "local") {
-        settingsPanel.classList.add("open");
-        setStatus("Roleplay con IA requiere Groq (gratis y rápido) o Gemini. Selecciónalo arriba.");
-        return;
-      }
-      if (state.engine === "local") toggleLocalSpeechRec();
-      else toggleCloudRecording();
-    }
-
-    // ============ FLUJOS DE EVALUACIÓN CLOUD ============
-    async function evaluatePronunciationCloud(blob, cleanMime) {
-      setBusy(true);
-      try {
-        const target = state.pronTarget.en;
-        let res;
-
-        if (state.engine === "groq") {
-          setStatus("Transcribiendo con Groq Whisper...");
-          const heard = await transcribeWithGroq(blob, cleanMime);
-          setStatus("Evaluando claridad con Groq...");
-          const prompt = `Evalúa a un hispanohablante practicando nivel ${state.level}.
-Frase objetivo en inglés: "${target}"
-Lo que transcribió Whisper al escucharlo: "${heard || "Inaudible"}"
-
-Compara ambas frases, detecta palabras omitidas o mal articuladas y da consejos fonéticos útiles para hispanohablantes.
-Responde SOLO en JSON:
-{
-  "score": entero 0 a 100,
-  "heard": "${heard || "Inaudible"}",
-  "weak_words": ["palabras con fallo u omitidas"],
-  "feedback_es": "consejo fonético breve y práctico en español (máx 2 oraciones)",
-  "praise_es": "un elogio breve en español"
-}`;
-          res = await callGroqJSON(prompt);
-          res.engine = "Groq";
-        } else {
-          setStatus("Analizando audio nativo con Gemini...");
-          const base64 = await blobToBase64(blob);
-          const prompt = `Eres un profesor experto en fonética inglesa para hispanohablantes (nivel ${state.level}).
-Escucha el audio adjunto donde el estudiante intenta decir: "${target}".
-Evalúa su pronunciación real, fluidez y entonación.
-Responde SOLO en JSON:
-{
-  "score": entero 0 a 100,
-  "heard": "transcripción fiel de lo que dijo",
-  "weak_words": ["palabras mal pronunciadas u omitidas"],
-  "feedback_es": "explicación práctica en español sobre qué sonido corregir (máx 2 oraciones)",
-  "praise_es": "algo breve que hizo bien en español"
-}`;
-          res = await callGeminiJSON([
-            { text: prompt },
-            { inline_data: { mime_type: cleanMime, data: base64 } }
-          ]);
-          res.engine = "Gemini";
-        }
-
-        const score = Number(res.score) || 0;
-        addScore(score);
-        state.pronHistory.unshift({ target, ...res, score });
-        if (state.pronHistory.length > 5) state.pronHistory.pop();
-        setStatus("");
-        render();
-      } catch (err) {
-        setStatus(err.message);
-      } finally {
-        setBusy(false);
-      }
-    }
-
-    async function evaluateDictation(written) {
-      if (state.engine === "local") {
-        evaluateDictationLocal(written);
-        return;
-      }
-
-      setBusy(true);
-      setStatus(`Revisando escritura (${state.engine === "groq" ? "Groq" : "Gemini"})...`);
-      try {
-        const target = state.dictTarget.en;
-        const prompt = `Eres tutor de inglés (nivel ${state.level}).
-Frase correcta dictada: "${target}"
-Texto del estudiante: "${written}"
-
-Evalúa ortografía, gramática y precisión. Responde SOLO en JSON:
-{
-  "score": entero 0 a 100,
-  "correct_sentence": "${target}",
-  "mistakes": ["lista breve ej: 'recieve -> receive', vacía si es perfecto"],
-  "feedback_es": "explicación breve en español (máx 2 oraciones)"
-}`;
-        const res = state.engine === "groq"
-          ? await callGroqJSON(prompt)
-          : await callGeminiJSON([{ text: prompt }]);
-
-        const score = Number(res.score) || 0;
-        addScore(score);
-        state.dictReveal = true;
-        state.dictHistory.unshift({
-          engine: state.engine === "groq" ? "Groq" : "Gemini",
-          written,
-          target,
-          ...res,
-          score
-        });
-        if (state.dictHistory.length > 5) state.dictHistory.pop();
-        setStatus("");
-        render();
-      } catch (err) {
-        setStatus(err.message);
-      } finally {
-        setBusy(false);
-      }
-    }
-
-    async function evaluateRoleplayTurn({ text = null, blob = null, cleanMime = null }) {
-      if (state.engine === "local") {
-        settingsPanel.classList.add("open");
-        setStatus("Roleplay libre requiere Groq (gratis y rápido) o Gemini. Elígelo en ⚙.");
-        return;
-      }
-
-      setBusy(true);
-      try {
-        const sc = SCENARIOS.find(s => s.id === state.scenarioId) || SCENARIOS[0];
-        const recent = state.rpMessages.slice(-6).map(m => `${m.role === "tutor" ? "Tutor" : "Student"}: ${m.en}`).join("\n");
-        let res;
-
-        if (state.engine === "groq") {
-          let studentText = text;
-          if (blob) {
-            setStatus("Transcribiendo con Groq Whisper...");
-            studentText = await transcribeWithGroq(blob, cleanMime);
-            if (!studentText) throw new Error("No se detectó voz clara.");
-          }
-          setStatus("Respondiendo con Groq...");
-          const prompt = `Eres un tutor de inglés en roleplay de "${sc.name}" (nivel CEFR ${state.level}).
-Historial:
-${recent}
-El estudiante dijo: "${studentText}"
-
-Evalúa su gramática y naturalidad, y responde en personaje (1 a 2 oraciones terminando con una pregunta).
-Responde SOLO en JSON:
-{
-  "student_said": "${studentText}",
-  "score": entero 0 a 100,
-  "corrected": "versión más natural o correcta en inglés",
-  "tip_es": "consejo breve en español (máx 2 oraciones)",
-  "reply_en": "tu respuesta natural en inglés",
-  "reply_es": "traducción al español de tu respuesta"
-}`;
-          res = await callGroqJSON(prompt);
-        } else {
-          setStatus(blob ? "Analizando voz con Gemini..." : "Evaluando con Gemini...");
-          const prompt = `Eres un tutor de inglés haciendo roleplay en "${sc.name}" (nivel CEFR ${state.level}).
-Historial reciente:
-${recent}
-${blob ? "Escucha el audio del estudiante, transcribe lo que dijo, evalúa pronunciación y gramática, y responde en personaje." : `El estudiante escribió: "${text}". Evalúa gramática y naturalidad y responde en personaje.`}
-
-Responde SOLO en JSON:
-{
-  "student_said": "lo que dijo/escribió en inglés",
-  "score": entero 0 a 100,
-  "corrected": "versión más natural o correcta",
-  "tip_es": "consejo breve en español (máx 2 oraciones)",
-  "reply_en": "tu siguiente respuesta en inglés (1 a 2 oraciones con pregunta)",
-  "reply_es": "traducción al español"
-}`;
-          const parts = [{ text: prompt }];
-          if (blob) {
-            const base64 = await blobToBase64(blob);
-            parts.push({ inline_data: { mime_type: cleanMime, data: base64 } });
-          }
-          res = await callGeminiJSON(parts);
-        }
-
-        const score = Number(res.score) || 0;
-        addScore(score);
-        state.rpMessages.push({
-          role: "student",
-          en: res.student_said || text || "(Audio)",
-          score,
-          corrected: res.corrected,
-          tip_es: res.tip_es
-        });
-        state.rpMessages.push({
-          role: "tutor",
-          en: res.reply_en || "Could you repeat that, please?",
-          es: res.reply_es || "",
-          showEs: false
-        });
-
-        setStatus("");
-        render();
-        workspace.scrollTop = workspace.scrollHeight;
-        if (res.reply_en) speakEnglish(res.reply_en);
-      } catch (err) {
-        setStatus(err.message);
-      } finally {
-        setBusy(false);
-      }
-    }
-
-    function updateRecButtonLabel() {
-      if (isRecording) {
-        btnRecord.textContent = state.engine === "local" ? "⏹ Detener" : "⏹ Detener y evaluar";
-        return;
-      }
-      if (state.mode === "pronunciation") {
-        btnRecord.textContent = state.engine === "local" ? "🎙 Hablar (Local instantáneo)" : "🎙 Grabar pronunciación";
-      } else {
-        btnRecord.textContent = "🎙 Responder con voz";
-      }
-    }
-
-    // ============ RENDER ============
-    function render() {
-      levelPill.textContent = state.level;
-      btnSpeed.textContent = `${state.speed.toFixed(2).replace(/\.00$/, ".0")}x`;
-      syncSettingsBoxes();
-
-      document.querySelectorAll(".tab-btn").forEach(b => {
-        b.classList.toggle("active", b.dataset.mode === state.mode);
-      });
-
-      if (state.mode === "pronunciation") {
-        textBar.classList.add("hidden");
-        btnRecord.classList.remove("hidden");
-        updateRecButtonLabel();
-
-        const t = state.pronTarget;
-        let html = `
-          <div class="card">
-            <div class="card-top">
-              <span class="tag">Repite esta frase (${state.level})</span>
-            </div>
-            <div class="target-en">${escapeHtml(t.en)}</div>
-            <div class="target-es">${escapeHtml(t.es)}</div>
-            <div class="card-actions">
-              <button class="btn btn-primary" id="btnPlayTarget">🔊 Escuchar</button>
-              <button class="btn" id="btnNextBank">Siguiente</button>
-              ${state.engine !== "local" ? `<button class="btn" id="btnNextAI">✨ Nueva IA</button>` : ""}
-            </div>
-          </div>
-        `;
-
-        state.pronHistory.forEach(item => {
-          const chips = (item.weak_words || []).map(w => `<span class="chip">${escapeHtml(w)}</span>`).join("");
-          html += `
-            <div class="card">
-              <div class="eval-head">
-                <span class="tag">Pronunciación · ${escapeHtml(item.engine || "")}</span>
-                <span class="score-badge ${scoreClass(item.score)}">${item.score}/100</span>
-              </div>
-              <div class="eval-line"><strong>Se escuchó:</strong> <span>${escapeHtml(item.heard)}</span></div>
-              <div class="eval-line"><strong>Consejo:</strong> ${escapeHtml(item.feedback_es)}</div>
-              ${item.praise_es ? `<div class="eval-line"><strong>Bien hecho:</strong> <span>${escapeHtml(item.praise_es)}</span></div>` : ""}
-              ${chips ? `<div class="word-chips">${chips}</div>` : `<div class="word-chips"><span class="chip ok">Todas las palabras claras</span></div>`}
-            </div>
-          `;
-        });
-
-        workspace.innerHTML = html;
-        document.getElementById("btnPlayTarget").onclick = () => { unlockSpeech(); speakEnglish(t.en, true); };
-        document.getElementById("btnNextBank").onclick = () => nextExercise(false);
-        const btnAI = document.getElementById("btnNextAI");
-        if (btnAI) btnAI.onclick = () => nextExercise(true);
-      }
-
-      else if (state.mode === "dictation") {
-        textBar.classList.remove("hidden");
-        btnRecord.classList.add("hidden");
-        userInput.placeholder = "Escribe exactamente lo que escuchas...";
-
-        const t = state.dictTarget;
-        let html = `
-          <div class="card">
-            <div class="card-top">
-              <span class="tag">Dictado (${state.level})</span>
-            </div>
-            <div class="target-en">${state.dictReveal ? escapeHtml(t.en) : "🎧 Pulsa escuchar y escribe la frase abajo"}</div>
-            <div class="target-es">${state.dictReveal ? escapeHtml(t.es) : "Usa 1.0x / 0.75x arriba para ajustar la velocidad."}</div>
-            <div class="card-actions">
-              <button class="btn btn-primary" id="btnPlayDict">🔊 Escuchar</button>
-              <button class="btn" id="btnToggleReveal">${state.dictReveal ? "Ocultar" : "Ver pista"}</button>
-              <button class="btn" id="btnNextDictBank">Siguiente</button>
-              ${state.engine !== "local" ? `<button class="btn" id="btnNextDictAI">✨ Nueva IA</button>` : ""}
-            </div>
-          </div>
-        `;
-
-        state.dictHistory.forEach(item => {
-          const chips = (item.mistakes || []).map(w => `<span class="chip">${escapeHtml(w)}</span>`).join("");
-          html += `
-            <div class="card">
-              <div class="eval-head">
-                <span class="tag">Escritura · ${escapeHtml(item.engine || "")}</span>
-                <span class="score-badge ${scoreClass(item.score)}">${item.score}/100</span>
-              </div>
-              <div class="eval-line"><strong>Escribiste:</strong> <span>${escapeHtml(item.written)}</span></div>
-              <div class="eval-line"><strong>Correcto:</strong> ${escapeHtml(item.correct_sentence || item.target)}</div>
-              <div class="eval-line"><strong>Nota:</strong> ${escapeHtml(item.feedback_es)}</div>
-              ${chips ? `<div class="word-chips">${chips}</div>` : `<div class="word-chips"><span class="chip ok">Sin errores</span></div>`}
-            </div>
-          `;
-        });
-
-        workspace.innerHTML = html;
-        document.getElementById("btnPlayDict").onclick = () => { unlockSpeech(); speakEnglish(t.en, true); };
-        document.getElementById("btnToggleReveal").onclick = () => { state.dictReveal = !state.dictReveal; render(); };
-        document.getElementById("btnNextDictBank").onclick = () => nextExercise(false);
-        const btnAI = document.getElementById("btnNextDictAI");
-        if (btnAI) btnAI.onclick = () => nextExercise(true);
-      }
-
-      else if (state.mode === "roleplay") {
-        textBar.classList.remove("hidden");
-        btnRecord.classList.remove("hidden");
-        userInput.placeholder = "O escribe tu respuesta en inglés...";
-        updateRecButtonLabel();
-
-        const strip = SCENARIOS.map(s =>
-          `<button class="scen-btn ${s.id === state.scenarioId ? "active" : ""}" data-scen="${s.id}">${escapeHtml(s.name)}</button>`
-        ).join("");
-
-        let html = `<div class="scenario-strip">${strip}</div>`;
-
-        if (state.engine === "local") {
-          html += `
-            <div class="card">
-              <div class="card-top"><span class="tag">Roleplay interactivo</span></div>
-              <div class="eval-line">El modo <strong>Local</strong> no puede improvisar conversaciones. Para practicar Roleplay gratis y en menos de 1 segundo, cambia el motor a <strong>Groq</strong> (o Gemini) en ajustes.</div>
-              <button class="btn btn-primary" id="btnOpenSetRp">⚙ Cambiar a Groq o Gemini</button>
-            </div>
-          `;
-        }
-
-        state.rpMessages.forEach((m, idx) => {
-          if (m.role === "tutor") {
-            html += `
-              <div class="bubble tutor">
-                <div class="bubble-meta">
-                  <span>Tutor (${state.level})</span>
-                  <div>
-                    <button class="btn" style="padding:3px 7px;font-size:0.74rem;" data-tr="${idx}">${m.showEs ? "Ocultar ES" : "Traducir"}</button>
-                    <button class="btn" style="padding:3px 7px;font-size:0.74rem;" data-say="${idx}">🔊</button>
-                  </div>
-                </div>
-                <div class="bubble-text">${escapeHtml(m.en)}</div>
-                ${m.showEs && m.es ? `<div class="bubble-sub">${escapeHtml(m.es)}</div>` : ""}
-              </div>
-            `;
-          } else {
-            html += `
-              <div class="bubble student">
-                <div class="bubble-meta">
-                  <span>Tú</span>
-                  <span class="score-badge ${scoreClass(m.score)}" style="font-size:0.72rem;padding:2px 8px;">${m.score}/100</span>
-                </div>
-                <div class="bubble-text">${escapeHtml(m.en)}</div>
-                <div class="mini-feedback">
-                  ${m.corrected ? `<div><strong>Mejor forma:</strong> ${escapeHtml(m.corrected)}</div>` : ""}
-                  <div style="color:var(--muted);margin-top:3px;">${escapeHtml(m.tip_es)}</div>
-                </div>
-              </div>
-            `;
-          }
-        });
-
-        workspace.innerHTML = html;
-        const openBtn = document.getElementById("btnOpenSetRp");
-        if (openBtn) openBtn.onclick = () => settingsPanel.classList.add("open");
-        workspace.querySelectorAll("[data-scen]").forEach(b => {
-          b.onclick = () => {
-            initRoleplay(b.dataset.scen);
-            render();
-            unlockSpeech();
-            speakEnglish(state.rpMessages[0].en);
-          };
-        });
-        workspace.querySelectorAll("[data-say]").forEach(b => {
-          b.onclick = () => { unlockSpeech(); speakEnglish(state.rpMessages[b.dataset.say].en, true); };
-        });
-        workspace.querySelectorAll("[data-tr]").forEach(b => {
-          b.onclick = () => {
-            state.rpMessages[b.dataset.tr].showEs = !state.rpMessages[b.dataset.tr].showEs;
-            render();
-          };
-        });
-      }
+      recognition.start();
     }
 
     // ============ EVENTOS ============
-    document.querySelectorAll(".tab-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        if (isRecording) {
-          if (mediaRecorder) mediaRecorder.stop();
-          if (speechRec) speechRec.stop();
-        }
-        state.mode = btn.dataset.mode;
-        setStatus("");
-        render();
-      });
-    });
-
-    const toggleSettings = () => settingsPanel.classList.toggle("open");
-    btnSettings.addEventListener("click", toggleSettings);
-    levelPill.addEventListener("click", toggleSettings);
-    enginePill.addEventListener("click", toggleSettings);
-
-    btnSpeed.addEventListener("click", () => {
-      state.speed = state.speed === 1.0 ? 0.75 : 1.0;
-      localStorage.setItem("tutor_speed", String(state.speed));
-      render();
-    });
+    tabLocal.addEventListener("click", () => { appMode = "local"; syncUI(); });
+    tabRemote.addEventListener("click", () => { appMode = "remote"; syncUI(); });
+    btnSettings.addEventListener("click", () => settingsPanel.classList.toggle("open"));
 
     engineSelect.addEventListener("change", () => {
-      state.engine = engineSelect.value;
-      localStorage.setItem("tutor_engine", state.engine);
-      setStatus("");
-      render();
+      localStorage.setItem("mob_engine", engineSelect.value);
+      syncUI();
     });
-
-    ttsSelect.addEventListener("change", () => {
-      state.tts = ttsSelect.value;
-      localStorage.setItem("tutor_tts", state.tts);
-      syncSettingsBoxes();
-    });
-
-    levelSelect.addEventListener("change", () => {
-      state.level = levelSelect.value;
-      localStorage.setItem("tutor_level", state.level);
-      state.pronIndex = 0;
-      state.dictIndex = 1;
-      initTargets();
-      initRoleplay(state.scenarioId);
-      render();
-    });
-
     audioMode.addEventListener("change", () => {
-      state.audioMode = audioMode.value;
-      localStorage.setItem("tutor_audio", state.audioMode);
+      localStorage.setItem("mob_audio", audioMode.value);
+      syncUI();
+    });
+    apiKeyInput.addEventListener("input", () => {
+      localStorage.setItem("mob_gemini_key", apiKeyInput.value.trim());
     });
 
-    groqKeyInput.addEventListener("input", () => localStorage.setItem("tutor_groq_key", groqKeyInput.value.trim()));
-    groqModelInput.addEventListener("input", () => {
-      state.groqModel = groqModelInput.value.trim() || "llama-3.3-70b-versatile";
-      localStorage.setItem("tutor_groq_model", state.groqModel);
-    });
-    geminiKeyInput.addEventListener("input", () => localStorage.setItem("tutor_gemini_key", geminiKeyInput.value.trim()));
-    geminiModelInput.addEventListener("input", () => {
-      state.geminiModel = geminiModelInput.value.trim() || "gemini-3.8-flash";
-      localStorage.setItem("tutor_gemini_model", state.geminiModel);
-    });
-    elKeyInput.addEventListener("input", () => localStorage.setItem("tutor_el_key", elKeyInput.value.trim()));
-    elVoiceInput.addEventListener("input", () => localStorage.setItem("tutor_el_voice", elVoiceInput.value.trim()));
-
-    btnReset.addEventListener("click", () => {
-      stopAllAudio();
-      state.scores = [];
-      state.pronHistory = [];
-      state.dictHistory = [];
-      avgPill.classList.add("hidden");
-      initRoleplay(state.scenarioId);
-      setStatus("Sesión reiniciada.");
-      render();
+    langA.addEventListener("change", syncUI);
+    langB.addEventListener("change", syncUI);
+    myLang.addEventListener("change", () => {
+      localStorage.setItem("mob_my_lang", myLang.value);
+      syncUI();
     });
 
-    btnRecord.addEventListener("click", handleRecordClick);
+    btnSwap.addEventListener("click", () => {
+      const tmp = langA.value;
+      langA.value = langB.value;
+      langB.value = tmp;
+      syncUI();
+    });
 
-    btnSubmitText.addEventListener("click", () => {
+    btnClear.addEventListener("click", () => {
+      history = [];
+      chatFeed.innerHTML = '<div class="empty-state">Conversación reiniciada.</div>';
+      liveBar.textContent = "";
+    });
+
+    btnCreateRoom.addEventListener("click", () => {
+      const code = generateRoomCode();
+      roomCodeInput.value = code;
+      connectToRoom(code);
+    });
+    btnJoinRoom.addEventListener("click", () => connectToRoom(roomCodeInput.value));
+    btnLeaveRoom.addEventListener("click", () => leaveRoom(true));
+    btnShareRoom.addEventListener("click", shareRoomLink);
+
+    btnMicA.addEventListener("click", () => startMic("a"));
+    btnMicB.addEventListener("click", () => startMic("b"));
+    btnMicRemote.addEventListener("click", () => startMic("remote"));
+
+    btnSendText.addEventListener("click", () => {
       unlockSpeech();
-      const val = userInput.value.trim();
-      if (!val || isBusy) return;
-      userInput.value = "";
-      if (state.mode === "dictation") evaluateDictation(val);
-      else if (state.mode === "roleplay") evaluateRoleplayTurn({ text: val });
+      const txt = manualInput.value.trim();
+      if (!txt) return;
+      manualInput.value = "";
+      if (appMode === "remote") sendRemoteMessage(txt);
+      else processLocalTranslation(txt, "a");
     });
 
-    userInput.addEventListener("keydown", e => {
-      if (e.key === "Enter") btnSubmitText.click();
+    manualInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") btnSendText.click();
     });
 
-    initTargets();
-    render();
+    // Si se abre con ?sala=CODIGO, prepara la pestaña A distancia lista para entrar con 1 toque
+    const urlSala = new URLSearchParams(window.location.search).get("sala");
+    if (urlSala) {
+      appMode = "remote";
+      roomCodeInput.value = urlSala.toUpperCase();
+      chatFeed.innerHTML = `<div class="empty-state">Te invitaron a la sala <strong>${escapeHtml(urlSala.toUpperCase())}</strong>.<br>Elige tu idioma abajo y toca <strong>Entrar</strong> arriba para activar el audio.</div>`;
+    }
+
+    syncUI();
   </script>
 </body>
 </html>
