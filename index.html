@@ -79,7 +79,6 @@
       cursor: pointer;
     }
 
-    /* Pestañas de modo: Cara a cara vs A distancia */
     .mode-tabs {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
@@ -105,7 +104,6 @@
       color: #fff;
     }
 
-    /* Panel de ajustes */
     .settings {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
@@ -170,7 +168,6 @@
     }
     .dimmed { opacity: 0.45; }
 
-    /* Barra de sala remota */
     .room-bar {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
@@ -209,7 +206,6 @@
       border-radius: 8px;
     }
 
-    /* Conversación */
     main {
       flex: 1;
       overflow-y: auto;
@@ -278,7 +274,6 @@
     }
     .live-bar.active { color: var(--danger); font-weight: 600; }
 
-    /* Controles inferiores */
     footer {
       background: var(--surface);
       border-top: 1px solid var(--border);
@@ -377,13 +372,11 @@
       <button id="btnSettings" class="icon-btn" aria-label="Ajustes">⚙</button>
     </header>
 
-    <!-- Selector Cara a cara / A distancia -->
     <nav class="mode-tabs">
       <button id="tabLocal" class="mode-tab active" type="button">Cara a cara</button>
       <button id="tabRemote" class="mode-tab" type="button">A distancia (Sala)</button>
     </nav>
 
-    <!-- Ajustes -->
     <section id="settingsPanel" class="settings">
       <div class="row">
         <div class="field">
@@ -412,7 +405,6 @@
       </div>
     </section>
 
-    <!-- Barra de sala (solo en modo A distancia) -->
     <section id="roomBar" class="room-bar hidden">
       <div id="roomJoinView" class="row">
         <input id="roomCodeInput" class="room-input" type="text" maxlength="10" placeholder="CÓDIGO DE SALA" />
@@ -428,7 +420,6 @@
       </div>
     </section>
 
-    <!-- Chat único -->
     <main id="chatFeed">
       <div class="empty-state">
         Toca un botón de idioma abajo para hablar. El audio saldrá por el altavoz o por tus audífonos automáticamente.
@@ -438,14 +429,12 @@
     <div id="liveBar" class="live-bar"></div>
 
     <footer>
-      <!-- Controles MODO CARA A CARA -->
       <div id="localLangRow" class="lang-row">
         <select id="langA" aria-label="Idioma A"></select>
         <button id="btnSwap" class="icon-btn" title="Intercambiar idiomas">⇄</button>
         <select id="langB" aria-label="Idioma B"></select>
       </div>
 
-      <!-- Control de idioma MODO A DISTANCIA -->
       <div id="remoteLangRow" class="single-lang hidden">
         <span>Mi idioma:</span>
         <select id="myLang" aria-label="Mi idioma"></select>
@@ -456,19 +445,17 @@
         <button id="btnSendText" class="btn-ghost" type="button">Enviar</button>
       </div>
 
-      <!-- Botones de voz CARA A CARA -->
       <div id="localMicRow" class="mic-row">
         <button id="btnMicA" class="mic-btn mic-a" type="button">
           <span id="labelMicA">Hablar Español</span>
-          <small>Toca para hablar</small>
+          <small id="subMicA">Toca para hablar</small>
         </button>
         <button id="btnMicB" class="mic-btn mic-b" type="button">
           <span id="labelMicB">Hablar Inglés</span>
-          <small>Toca para hablar</small>
+          <small id="subMicB">Toca para hablar</small>
         </button>
       </div>
 
-      <!-- Botón único de voz A DISTANCIA -->
       <button id="btnMicRemote" class="mic-btn mic-b hidden" type="button" disabled>
         <span id="labelMicRemote">Hablar Español</span>
         <small id="subMicRemote">Crea o entra a una sala arriba</small>
@@ -495,7 +482,6 @@
     const MQTT_BROKER = "wss://broker.emqx.io:8084/mqtt";
     const TOPIC_PREFIX = "cordova22-traductor-v1/";
 
-    // DOM
     const tabLocal = document.getElementById("tabLocal");
     const tabRemote = document.getElementById("tabRemote");
     const btnSettings = document.getElementById("btnSettings");
@@ -536,6 +522,8 @@
     const btnMicB = document.getElementById("btnMicB");
     const labelMicA = document.getElementById("labelMicA");
     const labelMicB = document.getElementById("labelMicB");
+    const subMicA = document.getElementById("subMicA");
+    const subMicB = document.getElementById("subMicB");
     const btnMicRemote = document.getElementById("btnMicRemote");
     const labelMicRemote = document.getElementById("labelMicRemote");
     const subMicRemote = document.getElementById("subMicRemote");
@@ -553,10 +541,9 @@
     engineSelect.value = localStorage.getItem("mob_engine") || "mymemory";
     audioMode.value = localStorage.getItem("mob_audio") || "speaker";
 
-    // Estado
     const mySenderId = "u_" + Math.random().toString(36).slice(2, 10);
     const seenMsgs = new Set();
-    let appMode = "local"; // "local" | "remote"
+    let appMode = "local";
     let mqttClient = null;
     let activeRoom = "";
     let isConnected = false;
@@ -575,6 +562,9 @@
       labelMicB.textContent = `Hablar ${LANGS[langB.value].name}`;
       labelMicRemote.textContent = `Hablar ${LANGS[myLang.value].name}`;
 
+      subMicA.textContent = activeSide === "a" ? "Toca para detener y enviar" : "Toca para hablar";
+      subMicB.textContent = activeSide === "b" ? "Toca para detener y enviar" : "Toca para hablar";
+
       const isGem = engineSelect.value === "gemini";
       keyField.classList.toggle("dimmed", !isGem);
       enginePill.textContent = isGem ? "Gemini 3.8" : "MyMemory";
@@ -592,9 +582,13 @@
 
       if (isRemote) {
         btnMicRemote.disabled = !isConnected || isSpeaking;
-        subMicRemote.textContent = isConnected
-          ? `Conectado a sala ${activeRoom}`
-          : "Crea o entra a una sala arriba";
+        if (activeSide === "remote") {
+          subMicRemote.textContent = "Toca para detener y enviar";
+        } else {
+          subMicRemote.textContent = isConnected
+            ? `Conectado a sala ${activeRoom}`
+            : "Crea o entra a una sala arriba";
+        }
         manualInput.placeholder = isConnected
           ? `Escribe en ${LANGS[myLang.value].name} para enviar...`
           : "Entra a una sala primero...";
@@ -638,11 +632,13 @@
       chatFeed.scrollTop = chatFeed.scrollHeight;
     }
 
-    // ============ AUDIO TTS ============
+    // Solo desbloquea TTS en acciones que NO abren el micrófono simultáneamente
     function unlockSpeech() {
       if (audioUnlocked || !("speechSynthesis" in window)) return;
-      window.speechSynthesis.speak(new SpeechSynthesisUtterance(""));
-      audioUnlocked = true;
+      try {
+        window.speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+        audioUnlocked = true;
+      } catch {}
     }
 
     function setMicsDisabled(disabled) {
@@ -667,7 +663,7 @@
     function speakText(text, langCode, force = false) {
       if (!force && audioMode.value === "mute") return;
       if (!("speechSynthesis" in window)) return;
-      window.speechSynthesis.cancel();
+      if (window.speechSynthesis.speaking) window.speechSynthesis.cancel();
 
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = langCode;
@@ -691,7 +687,6 @@
       window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
     }
 
-    // ============ TRADUCCIÓN (MYMEMORY / GEMINI) ============
     async function fetchWithTimeout(url, options = {}, timeoutMs = 7000) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -758,7 +753,6 @@ Frase: "${text}"`;
       }
     }
 
-    // Flujo Cara a cara
     async function processLocalTranslation(text, side) {
       const clean = text.trim();
       if (!clean) return;
@@ -782,7 +776,7 @@ Frase: "${text}"`;
       }
     }
 
-    // ============ SALA REMOTA (MQTT POR WEBSOCKETS) ============
+    // ============ SALA REMOTA (MQTT) ============
     function generateRoomCode() {
       const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
       let code = "";
@@ -828,7 +822,6 @@ Frase: "${text}"`;
           liveBar.textContent = "";
           syncUI();
 
-          // Actualizar URL sin recargar
           const u = new URL(window.location.href);
           u.searchParams.set("sala", activeRoom);
           window.history.replaceState({}, "", u.toString());
@@ -836,6 +829,13 @@ Frase: "${text}"`;
           addSystemNote(`Conectado a la sala ${activeRoom} (${LANGS[myLang.value].name})`);
           publishPayload({ type: "join", langName: LANGS[myLang.value].name });
         });
+      });
+
+      mqttClient.on("offline", () => {
+        isConnected = false;
+        connPill.classList.add("hidden");
+        liveBar.textContent = "Conexión pausada, reconectando...";
+        syncUI();
       });
 
       mqttClient.on("reconnect", () => {
@@ -895,7 +895,11 @@ Frase: "${text}"`;
 
     function sendRemoteMessage(text) {
       const clean = text.trim();
-      if (!clean || !isConnected) return;
+      if (!clean) return;
+      if (!isConnected) {
+        liveBar.textContent = "No conectado a la sala. Espera un segundo o entra de nuevo.";
+        return;
+      }
       const src = LANGS[myLang.value];
       const msgId = mySenderId + "_" + Date.now();
       seenMsgs.add(msgId);
@@ -951,69 +955,139 @@ Frase: "${text}"`;
       }
     }
 
-    // ============ MICRÓFONO ============
+    // ============ MICRÓFONO ROBUSTO PARA MÓVILES ============
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
+    function dispatchVoiceResult(text, side) {
+      if (!text) return;
+      if (side === "remote") sendRemoteMessage(text);
+      else processLocalTranslation(text, side);
+    }
+
     function startMic(side) {
-      unlockSpeech();
       if (!SpeechRecognition) {
-        liveBar.textContent = "Usa Google Chrome o Edge para reconocimiento de voz.";
+        liveBar.textContent = "Este navegador no soporta voz. Ábrelo en Google Chrome.";
         return;
       }
       if (isSpeaking) return;
 
+      // Si ya está escuchando, detener dispara onend y envía lo captado
       if (activeSide && recognition) {
         const wasSame = activeSide === side;
-        recognition.stop();
+        try { recognition.stop(); } catch {}
         if (wasSame) return;
       }
 
-      window.speechSynthesis.cancel();
+      if ("speechSynthesis" in window && window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+      }
+
       const src = side === "remote"
         ? LANGS[myLang.value]
         : LANGS[side === "a" ? langA.value : langB.value];
       const btn = side === "remote" ? btnMicRemote : (side === "a" ? btnMicA : btnMicB);
 
-      recognition = new SpeechRecognition();
-      recognition.lang = src.speech;
-      recognition.interimResults = true;
-      recognition.continuous = false;
+      let transcriptBuffer = "";
+      let hasSent = false;
+      let silenceTimer = null;
+      let noVoiceTimer = null;
+      let hadError = false;
 
-      recognition.onstart = () => {
+      const clearTimers = () => {
+        if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+        if (noVoiceTimer) { clearTimeout(noVoiceTimer); noVoiceTimer = null; }
+      };
+
+      const rec = new SpeechRecognition();
+      recognition = rec;
+      rec.lang = src.speech;
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = 1;
+
+      rec.onstart = () => {
         activeSide = side;
         btn.classList.add("listening");
         liveBar.classList.add("active");
         liveBar.textContent = `Escuchando (${src.name})...`;
+        syncUI();
+
+        // Si en 8 segundos no entra absolutamente nada de audio, libera el botón y avisa
+        noVoiceTimer = setTimeout(() => {
+          if (!transcriptBuffer && activeSide === side) {
+            hadError = true;
+            liveBar.classList.remove("active");
+            liveBar.textContent = "No llega voz. Ábrelo en Chrome (no dentro de WhatsApp) y verifica el micrófono.";
+            try { rec.stop(); } catch {}
+          }
+        }, 8000);
       };
 
-      recognition.onresult = (e) => {
-        let finalStr = "";
-        let interimStr = "";
-        for (let i = e.resultIndex; i < e.results.length; i++) {
-          const t = e.results[i][0].transcript;
-          if (e.results[i].isFinal) finalStr += t;
-          else interimStr += t;
+      rec.onresult = (e) => {
+        if (noVoiceTimer) { clearTimeout(noVoiceTimer); noVoiceTimer = null; }
+
+        let parts = [];
+        let gotFinal = false;
+        for (let i = 0; i < e.results.length; i++) {
+          const seg = (e.results[i][0]?.transcript || "").trim();
+          if (seg) parts.push(seg);
+          if (e.results[i].isFinal) gotFinal = true;
         }
-        liveBar.textContent = finalStr || interimStr;
-        if (finalStr) {
-          if (side === "remote") sendRemoteMessage(finalStr);
-          else processLocalTranslation(finalStr, side);
+        transcriptBuffer = parts.join(" ").trim();
+        if (transcriptBuffer) {
+          liveBar.textContent = transcriptBuffer;
+        }
+
+        // Auto-cierre tras 1.6 s de pausa para evitar que Android se quede escuchando
+        if (silenceTimer) clearTimeout(silenceTimer);
+        silenceTimer = setTimeout(() => {
+          if (!hasSent && transcriptBuffer) {
+            try { rec.stop(); } catch {}
+          }
+        }, 1600);
+
+        if (gotFinal && transcriptBuffer && !hasSent) {
+          hasSent = true;
+          clearTimers();
+          dispatchVoiceResult(transcriptBuffer, side);
         }
       };
 
-      recognition.onerror = (e) => {
+      rec.onerror = (e) => {
+        clearTimers();
+        hadError = true;
         liveBar.classList.remove("active");
-        liveBar.textContent = e.error === "not-allowed"
-          ? "Permite el micrófono en tu navegador."
-          : "No se captó voz. Intenta de nuevo.";
+        const msgs = {
+          "not-allowed": "Permite el micrófono en la configuración de Chrome.",
+          "service-not-allowed": "Abre el enlace en Chrome (no en el navegador de WhatsApp).",
+          "no-speech": "No se detectó voz. Toca de nuevo y habla más cerca.",
+          "audio-capture": "No se detectó micrófono disponible.",
+          "network": "Error de red al reconocer voz."
+        };
+        liveBar.textContent = msgs[e.error] || `Error de micrófono (${e.error}). Intenta de nuevo.`;
       };
 
-      recognition.onend = () => {
+      rec.onend = () => {
+        clearTimers();
         btn.classList.remove("listening");
+        liveBar.classList.remove("active");
         activeSide = null;
+        syncUI();
+
+        // Respaldo clave en Android: si hubo texto interino y nunca disparó isFinal, enviarlo aquí
+        if (!hasSent && transcriptBuffer) {
+          hasSent = true;
+          dispatchVoiceResult(transcriptBuffer, side);
+        } else if (!hasSent && !hadError) {
+          liveBar.textContent = "No se captó ninguna frase. Intenta de nuevo.";
+        }
       };
 
-      recognition.start();
+      try {
+        rec.start();
+      } catch {
+        liveBar.textContent = "Toca de nuevo para activar el micrófono.";
+      }
     }
 
     // ============ EVENTOS ============
@@ -1079,7 +1153,6 @@ Frase: "${text}"`;
       if (e.key === "Enter") btnSendText.click();
     });
 
-    // Si se abre con ?sala=CODIGO, prepara la pestaña A distancia lista para entrar con 1 toque
     const urlSala = new URLSearchParams(window.location.search).get("sala");
     if (urlSala) {
       appMode = "remote";
